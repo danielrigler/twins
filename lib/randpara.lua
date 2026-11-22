@@ -71,9 +71,7 @@ local PARAM_SPECS = {
   ["halo_depth"]          = {50,  {0,100},   "halo",    "halo_mix"},
   ["halo_sat"]            = {40,  {0,100},   "halo",    "halo_mix"},
   ["halo_tone"]           = {3000,{1000,8750},"halo",   "halo_mix"},
-  ["prism_bright"]        = {50,  {0,100},   "prism",   "prism_mix"},
-  ["prism_strike"]        = {40,  {0,100},   "prism",   "prism_mix"},
-  ["prism_band"]          = {800, {300,2500},"prism",   "prism_mix"},
+  ["prism_tone"]          = {40,  {0,100},   "prism",   "prism_mix"},
 }
 
 local GROUP_LOCK = {

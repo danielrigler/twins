@@ -36,6 +36,7 @@ local DRY_VALUES = {
     genloss_mix = 0,
     fuzz_mix = 0,
     sub_mix = 0,
+    super_mix = 0,
     reel_mix = 0,
     ott_mix = 0,
     vibe_mix = 0,

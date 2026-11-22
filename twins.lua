@@ -468,10 +468,27 @@ function hlp.key_fx()
     if params:get("resonator_voicing") == 9 then hlp.set_reso_voicing(9) hlp.update_resonator() end
 end
 
-local CFG = {ids = {"auto_update", "lfo_manual", "grain_limit"}}
-local function ser(t)
-    local o = {"return {"}
-    for k, v in pairs(t) do o[#o + 1] = string.format("[%q]=%s,", k, type(v) == "string" and string.format("%q", v) or tostring(v)) end
+hlp.FX_LOCKS = {"lock_delay", "lock_reverb", "lock_halo", "lock_shimmer", "lock_tape", "lock_eq", "lock_glitch"}
+function hlp.lockall(on)
+    if on then
+        local prev = {}
+        for _, id in ipairs(hlp.FX_LOCKS) do prev[id] = params:get(id) params:set(id, 2) end
+        hlp.fxprev = prev
+    elseif hlp.fxprev then
+        for id, v in pairs(hlp.fxprev) do params:set(id, v) end
+        hlp.fxprev = nil
+    end
+end
+function hlp.outdated()
+    hlp.stale, hlp.force = util.time() + 12, true
+    print("twins: engine changed since norns started -- restart norns (SYSTEM > RESTART)")
+end
+
+local CFG = {ids = {"auto_update", "lfo_manual", "grain_limit", "rev_type", "binaural", table.unpack(hlp.FX_LOCKS)}}
+local function ser(v)
+    if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
+    local o = {"{"}
+    for k, x in pairs(v) do o[#o + 1] = string.format("[%q]=%s,", k, ser(x)) end
     o[#o + 1] = "}"
     return table.concat(o)
 end
@@ -481,6 +498,10 @@ function CFG.init()
     local ok, t = pcall(f or error)
     t = ok and type(t) == "table" and t or {}
     for _, id in ipairs(CFG.ids) do if t[id] then params:set(id, t[id]) end end
+    if t.fx_lockall == 1 then
+        params:set("fx_lockall", 1, true)
+        hlp.fxprev = type(t.fx_prev) == "table" and t.fx_prev or nil
+    end
     CFG.t = t
 end
 function CFG.save()
@@ -490,10 +511,12 @@ function CFG.save()
         t[id] = params:get(id)
         if t[id] ~= CFG.t[id] then diff = true end
     end
+    t.fx_lockall, t.fx_prev = params:get("fx_lockall"), hlp.fxprev
+    if t.fx_lockall ~= CFG.t.fx_lockall then diff = true end
     if not diff then return end
     util.make_dir(_path.data .. "twins")
     local f = io.open(CFG.path, "w")
-    if f then f:write(ser(t)) f:close() end
+    if f then f:write("return " .. ser(t)) f:close() end
 end
 
 local function setup_ui_metro()
@@ -747,7 +770,7 @@ end
 
 local function setup_params()
     for _, p in ipairs(params.params) do if p.id then ctx.sys[p.id] = true end end
-    for _, id in ipairs({"arp_steps", "arp_mode", "arp_twin", "arp_octaves", "midi_device", "midi_channel", "delay_series", "rev_freeze", "auto_update", "lfo_manual", "grain_limit"}) do ctx.sys[id] = true end
+    for _, id in ipairs({"arp_steps", "arp_mode", "arp_twin", "arp_octaves", "midi_device", "midi_channel", "delay_series", "rev_freeze", "auto_update", "lfo_manual", "grain_limit", "rev_type", "binaural", "fx_lockall", table.unpack(hlp.FX_LOCKS)}) do ctx.sys[id] = true end
     presets.exclude(ctx.sys)
     local LIVE = _path.tape .. "live!"
     params:add_separator("Input")
@@ -912,12 +935,10 @@ local function setup_params()
     params:add_control("fb1", "Feedback", controlspec.new(0, 100, "lin", 1, 20, "%")) params:set_action("fb1", function(x) engine.fb1(x * 0.01) end)
     params:add_separator("        ")
     params:add_option("lock_shimmer", "Lock Parameters", {"OFF", "ON"}, 1)
-    params:add_group("tw_prism", "PRISM", 5)
+    params:add_group("tw_prism", "PRISM", 3)
     params:add_control("prism_mix", "Mix", controlspec.new(0, 100, "lin", 1, 0, "%")) params:set_action("prism_mix", function(v) engine.prism_mix(v * 0.01) end)
-    params:add_control("prism_bright", "Brightness", controlspec.new(0, 100, "lin", 1, 50, "%")) params:set_action("prism_bright", function(v) engine.prism_bright(v * 0.01) end)
-    params:add_control("prism_strike", "Strike", controlspec.new(0, 100, "lin", 1, 25, "%")) params:set_action("prism_strike", function(v) engine.prism_strike(v * 0.01) end)
+    params:add_control("prism_tone", "Tone", controlspec.new(0, 100, "lin", 1, 50, "%")) params:set_action("prism_tone", function(v) engine.prism_tone(v * 0.01) end)
     params:add_control("prism_ring", "Ring", controlspec.new(0.05, 4, "exp", 0, 1, "s")) params:set_action("prism_ring", function(v) engine.prism_ring(v) end)
-    params:add_control("prism_band", "Colour", controlspec.new(300, 2500, "exp", 1, 1500, "Hz")) params:set_action("prism_band", function(v) engine.prism_band(v) end)
     params:add_group("tw_drive", "DRIVE", 5)
     params:add_control("analogdrive_mix", "Mix", controlspec.new(0, 100, 'lin', 1, 0, "%")) params:set_action("analogdrive_mix", function(v) engine.analogdrive_mix(v * 0.01) end)
     params:add_option("analogdrive_mod", "Mix Mod", {"OFF", "ON"}, 1) params:set_action("analogdrive_mod", function(v) engine.analogdrive_mod(v - 1) end)
@@ -949,9 +970,11 @@ local function setup_params()
     params:add_option("lock_tape", "Lock Parameters", {"OFF", "ON"}, 1)
     params:add_group("tw_eq", "EQ", 11)
     for i = 1, 2 do
-    params:add_control(i.."eq_low_gain", i.." Bass", controlspec.new(-1, 1, "lin", 0.01, 0, "")) params:set_action(i.."eq_low_gain", function(value) engine.eq_low_gain(i, value*55) end)
-    params:add_control(i.."eq_mid_gain", i.." Mid", controlspec.new(-1, 1, "lin", 0.01, 0, "")) params:set_action(i.."eq_mid_gain", function(value) engine.eq_mid_gain(i, value*35) end)
-    params:add_control(i.."eq_high_gain", i.." Treble", controlspec.new(-1, 1, "lin", 0.01, 0, "")) params:set_action(i.."eq_high_gain", function(value) engine.eq_high_gain(i, value*45) end)
+    for _, b in ipairs({{"eq_low_gain", " Bass"}, {"eq_mid_gain", " Mid"}, {"eq_high_gain", " Treble"}}) do
+      local id, cmd = i..b[1], b[1]
+      params:add_control(id, i..b[2], controlspec.new(-1, 1, "lin", 0.01, 0, "")) params:set_action(id, function(value) engine[cmd](i, value * 20) end)
+      params:lookup_param(id).string = function(p) local v = p:get() * 20 return v == 0 and "0 dB" or string.format("%+.1f dB", v) end
+    end
     params:add_control(i.."eq_tilt", i.." Tilt", controlspec.new(-1, 1, "lin", 0.01, 0, "")) params:set_action(i.."eq_tilt", function(value) engine.eq_tilt(i, value*12) end)
     end
     params:add_separator("     ")
@@ -966,9 +989,10 @@ local function setup_params()
     params:add_separator("                   ")
     params:add_binary("randomizefilters", "RaNd0m1ze!", "trigger", 0) params:set_action("randomizefilters", function() for i = 1, 2 do local band = 2 ^ (2 + math.random() * 5) local cutoff, hpf if is_param_locked(i, "cutoff") or is_lfo_active_for_param(i.."cutoff") then cutoff = params:get(i.."cutoff") hpf = 20 * ((max(cutoff / band, 20) / 20) ^ math.random()) else hpf = 20 * ((max(19999 / band, 20) / 20) ^ math.random()) cutoff = clamp(hpf * band, 20, 19999) params:set(i.."cutoff", cutoff) params:set(i.."lpf_gain", math.random() * 0.85) end if not is_param_locked(i, "hpf") then params:set(i.."hpf", hpf) end end end)
     params:add_binary("resetfilters", "Reset", "trigger", 0) params:set_action("resetfilters", function() for i=1, 2 do params:set(i.."cutoff", 20000) params:set(i.."hpf", 20) params:set(i.."lpf_gain", 0.0) end end)
-    params:add_group("tw_stereo", "STEREO", 4)
+    params:add_group("tw_stereo", "STEREO", 5)
     params:add_control("Width", "Stereo Width", controlspec.new(0, 200, "lin", 2, 100, "%")) params:set_action("Width", function(value) engine.width(value * 0.01) end)
     params:add_option("haas", "Haas Effect", {"OFF", "ON"}, 1) params:set_action("haas", function(x) engine.haas(x-1) end)
+    params:add_option("binaural", "Binaural Pan", {"OFF", "ON"}, 1) params:set_action("binaural", function(x) engine.binaural(x - 1) end)
     params:add_taper("rspeed", "Rotation", 0, 1, 0, 1, "Hz") params:set_action("rspeed", function(value) engine.rspeed(value) end)
     params:add_option("monobass_mix", "Mono Bass", {"OFF", "ON"}, 1) params:set_action("monobass_mix", function(x) engine.monobass_mix(x-1) end)
     params:add_group("tw_chorus", "CHORUS", 4)
@@ -1004,8 +1028,9 @@ local function setup_params()
     params:add_control("spiral_span", "Span", controlspec.new(0, 100, "lin", 1, 50, "%")) params:set_action("spiral_span", function(v) engine.spiral_span(v * 0.01) end)
     params:add_control("spiral_tone", "Tone", controlspec.new(0, 100, "lin", 1, 50, "%")) params:set_action("spiral_tone", function(v) engine.spiral_tone(v * 0.01) end)
     clock.tempo_change_handler = function(bpm) engine.spiral_bpm(bpm) end
-    params:add_group("tw_sub", "SUB", 2)
-    params:add_control("sub_mix", "Mix", controlspec.new(0, 100, "lin", 1, 0, "%")) params:set_action("sub_mix", function(v) engine.sub_mix(v * 0.01) end)
+    params:add_group("tw_sub", "OCTAVER", 3)
+    params:add_control("super_mix", "Up", controlspec.new(0, 100, "lin", 1, 0, "%")) params:set_action("super_mix", function(v) engine.super_mix(v * 0.01) end)
+    params:add_control("sub_mix", "Down", controlspec.new(0, 100, "lin", 1, 0, "%")) params:set_action("sub_mix", function(v) engine.sub_mix(v * 0.01) end)
     params:add_control("sub_detune", "Detune", controlspec.new(0, 100, "lin", 1, 65, "%")) params:set_action("sub_detune", function(v) engine.sub_detune(v * 0.01) end)
     params:add_group("tw_ott", "MULTIBAND", 1)
     params:add_control("ott_mix", "Comp", controlspec.new(0, 100, "lin", 1, 0, "%")) params:set_action("ott_mix", function(v) engine.ott_mix(v * 0.01) end)
@@ -1024,7 +1049,7 @@ local function setup_params()
     params:add_option("lock_glitch", "Lock Parameters", {"OFF", "ON"}, 1)
     FXM.build(#params.params)
     for _, id in ipairs({"delay_mix", "reverb_mix", "halo_mix", "shimmer_mix1", "prism_mix", "analogdrive_mix", "fuzz_mix", "reel_mix", "sine_drive_wet", "wobble_mix", "genloss_mix", "chew_depth", "lossdegrade_mix",
-        "rspeed", "dimension_mix", "stchorus_mix", "vibe_mix", "bitcrush_mix", "resonator_mix", "wavefold_mix", "ringmod_mix", "spiral_mix", "sub_mix", "ott_mix", "glitch_ratio", "glitch_mix"}) do
+        "rspeed", "dimension_mix", "stchorus_mix", "vibe_mix", "bitcrush_mix", "resonator_mix", "wavefold_mix", "ringmod_mix", "spiral_mix", "sub_mix", "super_mix", "ott_mix", "glitch_ratio", "glitch_mix"}) do
         local p = params:lookup_param(id)
         local s, off = p.string, id == "reverb_mix" and -40 or 0
         p.string = function(q) return q:get() <= off and "OFF" or s(q) end
@@ -1034,7 +1059,7 @@ local function setup_params()
     params:add_control("evolution_range", "Evolution Range", controlspec.new(0, 100, "lin", 1, 10, "%")) params:set_action("evolution_range", randpara.set_evolution_range)
     params:add_option("evolution_rate", "Evolution Rate", {"slowest", "slow", "moderate", "medium", "fast", "crazy"}, 2) local rates = {1/0.5, 1/1.5, 1/4, 1/8, 1/15, 1/30} params:set_action("evolution_rate", function(value) randpara.set_evolution_rate(rates[value]) end)
     params:add_separator("                               ")
-    for _, e in ipairs({{"granular", "Granular", 2}, {"delay", "Delay", 1}, {"reverb", "Reverb", 1}, {"tape", "Tape", 2}, {"shimmer", "Shimmer", 2}, {"eq", "EQ", 2}, {"bitcrush", "Bitcrush", 2}, {"glitch", "Glitch", 2}, {"ringmod", "Ringmod", 2}, {"fuzz", "Fuzz", 2}, {"sub", "Sub", 2}, {"spiral", "Spiral", 2}, {"halo", "Halo", 2}, {"prism", "Prism", 2}}) do
+    for _, e in ipairs({{"granular", "Granular", 2}, {"delay", "Delay", 1}, {"reverb", "Reverb", 1}, {"tape", "Tape", 2}, {"shimmer", "Shimmer", 2}, {"eq", "EQ", 2}, {"bitcrush", "Bitcrush", 2}, {"glitch", "Glitch", 2}, {"ringmod", "Ringmod", 2}, {"fuzz", "Fuzz", 2}, {"sub", "Octaver", 2}, {"spiral", "Spiral", 2}, {"halo", "Halo", 2}, {"prism", "Prism", 2}}) do
       local g = e[1]
       params:add_option("evolve_"..g, "Evolve "..e[2], {"OFF", "ON"}, e[3]) params:set_action("evolve_"..g, function(v) randpara.set_group_evolution(g, v == 2) end)
     end
@@ -1145,7 +1170,7 @@ local function setup_params()
     params:add_option("bounce_reset", "Reset After", {"OFF", "voice 1", "voice 2", "both"}, 2)
     params:add_separator("                        ")
     params:add_binary("delete_unused_bounces", "Delete Unused Files", "trigger", 0) params:set_action("delete_unused_bounces", delete_unused_bounces)
-    params:add_group("OTHER", 30)
+    params:add_group("OTHER", 31)
     params:add_binary("dry_mode", "Dry Mode", "toggle", 0) params:set_action("dry_mode", function(x) drymode.set_dry_mode(x == 1) end)
     for i = 1, 2 do
       params:add_binary("randomtape"..i, "Random Tape "..i, "trigger", 0) params:set_action("randomtape"..i, function() load_random_tape_file(i) end)
@@ -1158,7 +1183,9 @@ local function setup_params()
     params:add_option("steps", "Transition Time", {"short", "medium", "long"}, 1) params:set_action("steps", function(value) steps = utils.STEP_COUNTS[value] end)
     params:add_binary("check_update", "Check for Updates", "trigger", 0) params:set_action("check_update", function() menu_close() installer:check(true) end)
     params:add_option("auto_update", "Auto Update Check", {"OFF", "ON"}, 1)
+    params:add_binary("fx_lockall", "Lock All Effects", "toggle", 0) params:set_action("fx_lockall", function(v) hlp.lockall(v == 1) end)
     params:set_save("auto_update", false)
+    params:set_save("fx_lockall", false)
     params:set_save("rev_freeze", false)
     params:set_save("lfo_manual", false)
     params:set_save("grain_limit", false)
@@ -1765,6 +1792,7 @@ end
 
 function key(n, z)
     hlp.last_input, hlp.force = util.time(), true
+    if z == 1 then hlp.stale = nil end
     if not installer:ready() or installer:pending() then installer:key(n, z) return end
     if presets.is_menu_open() then
         if n == 1 and z == 1 then presets.close_menu() return end
@@ -1891,7 +1919,7 @@ do
   local eq = _HK.eq
   local exp = math.exp
   local tanh = _tanh
-  local p_low, w_low, p_high, w_high, p_mid, w_mid, p_tilt, w_tilt = 0.15, 0.13, 0.76, 0.13, 0.51, 0.14, 0.53, 0.30
+  local p_low, w_low, p_high, w_high, p_mid, w_mid, p_tilt, w_tilt = 0.247, 0.09, 0.826, 0.09, 0.566, 0.12, 0.53, 0.30
   for c = 0, BAR_W - 1 do
     local p = c / (BAR_W - 1)
     eq.low[c] = 0.5 * (1 - tanh((p - p_low) / w_low))
@@ -2498,6 +2526,9 @@ function redraw()
   elseif hlp.saving and now < hlp.saving then
     pop = "SAVING..."
     fx_popup._w = 56
+  elseif hlp.stale and now < hlp.stale then
+    pop, sub = "ENGINE UPDATED", "SYSTEM > RESTART"
+    fx_popup._w = 88
   end
   local drew = flush(pop ~= nil or hlp.force)
   hlp.force = pop ~= nil
@@ -2566,6 +2597,7 @@ local osc_handlers = {
         hlp.popup("SAVED TO TAPE")
     end,
     ["/twins/bounce_done"] = hlp.finish_bounce,
+    ["/twins/hello"] = function(args) if (args[1] or 0) > 0 then hlp.outdated() end end,
     ["/twins/duration"] = function(args) blim.on_duration(args[1] + 1, args[2]) end,
     ["/twins/voice_state"] = function(args)
     local vid, pos = args[1] + 1, args[2]
@@ -2646,6 +2678,7 @@ function init()
     for _, p in ipairs(params.params) do local b = p.bang if b then p.bang = function(o) _HK.pseq = _HK.pseq + 1 return b(o) end end end
     setup_undo()
     setup_osc()
+    if engine.hello then engine.hello() else hlp.outdated() end
     morph.init(lfo, clocksync)
     clocksync.init({lfo = lfo, set_density = clocksync_set_density})
     arp.init({scale_utils = SU, is_voice_active = is_voice_loaded, checkpoint = undo.checkpoint})

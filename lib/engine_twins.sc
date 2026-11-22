@@ -1,9 +1,9 @@
 Engine_twins : CroneEngine {
 
-var analogDriveEffect, dimensionEffect, haasEffect, bitcrushEffect, resonatorEffect, wavefoldEffect, ringmodEffect, delayEffect, shimmerEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, sineEffect, wobbleEffect, lossdegradeEffect, rotateEffect, glitchEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, spiralEffect, haloEffect, prismEffect, levelEffect, spiralBuffer, <silentBuffer, <buffersL, <buffersR, wobbleBuffer, glitchBuffer, <voices, bufSine, pg, <liveInputBuffersL, <liveInputBuffersR, <liveInputRecorders, <liveRecPosBuses, o, o_rec, o_voice_peak, o_delayduck, liveBufferAllocGeneration = 0, grainEnvs, pitchScaleBuffers, pitchScaleLengths, nornsAddr, voicesUsingLiveBuffer, currentSpeed, currentJitter, currentSize, currentDensity, currentDensityModAmt, currentPitch, currentPan, currentSpread, currentVolume, currentGranularGain, currentCutoff, currentHpf, currentlpf_gain, currentSubharmonics1, currentSubharmonics2, currentSubharmonics3, currentOvertones1, currentOvertones2, currentPitchMode, currentDirectionMod, currentSizeVariation, currentSmoothbass, currentLowGain, currentMidGain, currentHighGain, currentTiltGain, currentProbability, liveBufferMix = 1.0, currentPitchRandomProb, currentPitchRandomScale, currentRatchetingProb, currentPitchLag, currentGlitchRatio = 0.0, currentGlitchMix = 0.0, currentKeyHold, currentKeyGate, currentAdA, currentAdD, currentVelAmp, currentAmpRandomize, voiceBuses, filterSynths, filterRouters, eqSynths, tiltSynths, dryGroup, drySynths, voiceAmpBuses, voiceRunning, voiceIsStereo, bounceTracks, vibeEffect, normOnLoad = 0, loadGen, loadPath, loadBusy, filePeak, rateScale, filterOn, filterTok, meterBuses, lastPos, seekPos, dryOn, inMono, currentEnvSelect, fxTok, limiterEffect, reverbEffect, delayWetBus, reportRate = 30, grainBudget = 128;
+var analogDriveEffect, dimensionEffect, haasEffect, bitcrushEffect, resonatorEffect, wavefoldEffect, ringmodEffect, delayEffect, shimmerEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, sineEffect, wobbleEffect, lossdegradeEffect, rotateEffect, glitchEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, superEffect, octTap, octBus, octMix, fxLive, spiralEffect, haloEffect, prismEffect, levelEffect, spiralBuffer, <silentBuffer, <buffersL, <buffersR, wobbleBuffer, glitchBuffer, <voices, bufSine, pg, <liveInputBuffersL, <liveInputBuffersR, <liveInputRecorders, <liveRecPosBuses, o, o_rec, o_voice_peak, o_delayduck, liveBufferAllocGeneration = 0, grainEnvs, pitchScaleBuffers, pitchScaleLengths, nornsAddr, voicesUsingLiveBuffer, currentSpeed, currentJitter, currentSize, currentDensity, currentDensityModAmt, currentPitch, currentPan, currentSpread, currentVolume, currentGranularGain, currentCutoff, currentHpf, currentlpf_gain, currentSubharmonics1, currentSubharmonics2, currentSubharmonics3, currentOvertones1, currentOvertones2, currentPitchMode, currentDirectionMod, currentSizeVariation, currentSmoothbass, currentLowGain, currentMidGain, currentHighGain, currentTiltGain, currentProbability, liveBufferMix = 1.0, currentPitchRandomProb, currentPitchRandomScale, currentRatchetingProb, currentPitchLag, currentGlitchRatio = 0.0, currentGlitchMix = 0.0, currentKeyHold, currentKeyGate, currentAdA, currentAdD, currentVelAmp, currentAmpRandomize, voiceBuses, filterSynths, filterRouters, eqSynths, tiltSynths, dryGroup, drySynths, voiceAmpBuses, voiceRunning, voiceIsStereo, bounceTracks, vibeEffect, normOnLoad = 0, loadGen, loadPath, loadBusy, filePeak, rateScale, filterOn, filterTok, meterBuses, lastPos, seekPos, dryOn, inMono, currentEnvSelect, fxTok, limiterEffect, reverbEffect, delayWetBus, binSynths, binOn = 0, reportRate = 30, grainBudget = 128;
 
-classvar pitchScales;
-*initClass {pitchScales = [[7, 12], [7, 12, 19, 24], [12], [12, 24], [1,2,3,4,5,6,7,8,9,10,11], [2,4,5,7,9,11], [2,3,5,7,8,10], [2,4,7,9], [2,4,6,8,10]];}
+classvar pitchScales, srcHash = 0;
+*initClass {pitchScales = [[7, 12], [7, 12, 19, 24], [12], [12, 24], [1,2,3,4,5,6,7,8,9,10,11], [2,4,5,7,9,11], [2,3,5,7,8,10], [2,4,7,9], [2,4,6,8,10]]; srcHash = { File.use(this.filenameSymbol.asString, "r", { arg f; f.readAllString }).hash }.try({ 0 });}
 *new { arg context, doneCallback; ^super.new(context, doneCallback); }
 
 readBuf { arg i, path; path = path.asString; if(File.exists(path), { loadGen[i] = loadGen[i] + 1; loadPath[i] = path; if(loadBusy[i].not, { this.loadLoop(i) }); }); }
@@ -55,19 +55,31 @@ restorePos { arg syn, voice; fork { 0.05.wait; syn.set(\pos, seekPos[voice]) }; 
 resumeAt { arg syn, voice; syn.set(\pos, lastPos[voice], \t_reset_pos, 1); this.restorePos(syn, voice); }
 
 fxRun { arg syn, on, tail = 0;
-        var t = (fxTok[syn] ? 0) + 1;
+        var t;
+        if(on and: { fxLive[syn] == true }, { ^this });
+        t = (fxTok[syn] ? 0) + 1;
         fxTok[syn] = t;
+        fxLive[syn] = on;
         if(on, { if(tail > 0, { syn.set(\flush, 0) }); ^syn.run(true) });
         if(tail <= 0, { ^syn.run(false) });
         syn.set(\flush, 1);
         fork { tail.wait; if(fxTok[syn] == t, { syn.run(false) }) };
 }
 
+octSet { arg k, v;
+        var me = [subEffect, superEffect][k];
+        octMix[k] = v;
+        me.set(\mix, v);
+        [superEffect, subEffect][k].set(\other, v);
+        this.fxRun(me, v != 0, 0.06);
+        this.fxRun(octTap, (octMix[0] != 0) or: { octMix[1] != 0 }, 0.2);
+}
+
 newLiveRecorder { arg i; ^Synth.new(\twliverec, [\bufL, liveInputBuffersL[i], \bufR, liveInputBuffersR[i], \mix, liveBufferMix, \voice, i, \recPosBus, liveRecPosBuses[i].index, \isMono, inMono[i], \rrate, reportRate], context.xg, 'addToHead') }
 
 directOff { arg voice;
         var live = voicesUsingLiveBuffer[voice], bl = if(live, { liveInputBuffersL[voice] }, { buffersL[voice] }), br = if(live, { liveInputBuffersR[voice] }, { buffersR[voice] }), rp = if(live && liveInputRecorders[voice].notNil, { liveRecPosBuses[voice].index }, { -1 }), g = if(live, { 1 }, { this.normGain(voice) }), rs = if(live, { 1 }, { rateScale[voice] }), sc = currentPitchRandomScale[voice] ? 0, pr = currentPitchRandomProb[voice] ? 0;
-        voices[voice] = Synth.new(\twvoice, [\out, voiceBuses[voice].index, \buf_l, bl, \buf_r, br, \voice, voice, \is_stereo, voiceIsStereo[voice], \amp_bus, voiceAmpBuses[voice].index, \meter_bus, meterBuses[voice].index, \norm, g, \rscale, rs, \rec_pos_bus, rp, \speed, currentSpeed[voice], \jitter, currentJitter[voice] * 0.5, \size, currentSize[voice], \density, currentDensity[voice], \pitch_offset, currentPitch[voice], \pan, currentPan[voice], \spread, currentSpread[voice], \gain, currentVolume[voice], \granular_gain, currentGranularGain[voice], \subharmonics_1, currentSubharmonics1[voice], \subharmonics_2, currentSubharmonics2[voice], \subharmonics_3, currentSubharmonics3[voice], \overtones_1, currentOvertones1[voice], \overtones_2, currentOvertones2[voice], \pitch_mode, currentPitchMode[voice], \direction_mod, currentDirectionMod[voice], \size_variation, currentSizeVariation[voice], \amp_randomize, currentAmpRandomize[voice], \smoothbass, currentSmoothbass[voice], \probability, currentProbability[voice], \pitch_lag_time, currentPitchLag[voice], \density_mod_amt, currentDensityModAmt[voice], \env_select, currentEnvSelect[voice], \pitch_random_prob, pr.abs * 0.01, \pitch_random_direction, pr.sign, \pitch_random_scale_buf, pitchScaleBuffers[sc].bufnum, \pitch_random_scale_len, pitchScaleLengths[sc], \ratcheting_prob, currentRatchetingProb[voice], \key_hold, currentKeyHold[voice], \key_gate, currentKeyGate[voice], \ad_a, currentAdA[voice], \ad_d, currentAdD[voice], \vel_amp, currentVelAmp[voice], \pos, lastPos[voice], \t_reset_pos, 1] ++ this.envArgs, target: pg);
+        voices[voice] = Synth.new(\twvoice, [\out, voiceBuses[voice].index, \buf_l, bl, \buf_r, br, \voice, voice, \is_stereo, voiceIsStereo[voice], \amp_bus, voiceAmpBuses[voice].index, \meter_bus, meterBuses[voice].index, \norm, g, \rscale, rs, \rec_pos_bus, rp, \speed, currentSpeed[voice], \jitter, currentJitter[voice] * 0.5, \size, currentSize[voice], \density, currentDensity[voice], \pitch_offset, currentPitch[voice], \pan, currentPan[voice], \spread, currentSpread[voice], \gain, currentVolume[voice], \granular_gain, currentGranularGain[voice], \subharmonics_1, currentSubharmonics1[voice], \subharmonics_2, currentSubharmonics2[voice], \subharmonics_3, currentSubharmonics3[voice], \overtones_1, currentOvertones1[voice], \overtones_2, currentOvertones2[voice], \pitch_mode, currentPitchMode[voice], \direction_mod, currentDirectionMod[voice], \size_variation, currentSizeVariation[voice], \amp_randomize, currentAmpRandomize[voice], \smoothbass, currentSmoothbass[voice], \probability, currentProbability[voice], \pitch_lag_time, currentPitchLag[voice], \density_mod_amt, currentDensityModAmt[voice], \env_select, currentEnvSelect[voice], \pitch_random_prob, pr.abs * 0.01, \pitch_random_direction, pr.sign, \pitch_random_scale_buf, pitchScaleBuffers[sc].bufnum, \pitch_random_scale_len, pitchScaleLengths[sc], \ratcheting_prob, currentRatchetingProb[voice], \key_hold, currentKeyHold[voice], \key_gate, currentKeyGate[voice], \ad_a, currentAdA[voice], \ad_d, currentAdD[voice], \vel_amp, currentVelAmp[voice], \pos, lastPos[voice], \t_reset_pos, 1, \bin, binOn] ++ this.envArgs, target: pg);
         this.restorePos(voices[voice], voice);
         drySynths[voice].set(\buf_l, bl, \buf_r, br, \pan, currentPan[voice], \speed, currentSpeed[voice], \granular_gain, currentGranularGain[voice], \rec_pos_bus, rp, \norm, g, \rscale, rs);
         voiceRunning[voice] = true; this.updateDryRun(voice);
@@ -76,10 +88,16 @@ directOff { arg voice;
 bounce { arg mode, dur, name, pre = 0, xf = 0; fork { var dir = "/home/we/dust/audio/tape/twins/"; var comp = { arg v; if(pre == 1, { (currentVolume[v] ? 1).max(1e-4).reciprocal }, { 1 }) }; var recs = case { mode == 2 } { [[voiceBuses[0].index, voiceBuses[0].index, comp.(0), 0], [voiceBuses[1].index, voiceBuses[1].index, comp.(1), 0]] } { mode == 1 } { [[context.out_b.index, context.out_b.index, 1, 0]] } { [[voiceBuses[0].index, voiceBuses[1].index, comp.(0), comp.(1)]] }; var n = recs.size; var frames = (context.server.sampleRate * dur).round.asInteger; var bufs = Array.fill(n, { Buffer.alloc(context.server, frames, 2) }); var suffix = if(n == 2, { ["_1", "_2"] }, { [""] }); var paths = Array.fill(n, { arg i; dir ++ name ++ suffix[i] ++ ".wav" }); var synths; File.mkdir(dir); context.server.sync; synths = Array.fill(n, { arg i; var r = recs[i]; Synth.new(\twbounce, [\buf, bufs[i], \bus1, r[0], \bus2, r[1], \c1, r[2], \c2, r[3], \xf, xf], context.xg, 'addToTail'); }); if(pre == 1, { bounceTracks = if(mode == 2, { [[synths[0], \c1], [synths[1], \c1]] }, { [[synths[0], \c1], [synths[0], \c2]] }); }); (dur + xf.clip(0.005, dur) + 0.2).wait; bounceTracks = nil; n.do({ arg i; bufs[i].write(paths[i], "WAV", "float"); }); context.server.sync; synths.do(_.free); bufs.do(_.free); nornsAddr.sendMsg("/twins/bounce_done", mode); }; }
 
 alloc {
-        var t9dub = { arg x, f, amt, k1, k2; var d = x - OnePole.ar(x, 1 - f), h = (Delay1.ar(d) * (k2 / k1) + d).clip2(1 / k1), m = h.abs; x + (h * OnePole.ar(m / log(m * (255 * k1) + 1).max(1e-9), 1 - f) * (amt * (2.40823997 * k1 * k1))) };
-        var csoft = { arg v; var c = v.clip2(1); c * (c.squared * -0.5 + 1.5) }, tri = { arg d; 1 - ((d - 2048).abs * 0.00048828125) };
+        var t9dub = { arg x, f, amt, k1, k2; var c = 1 - f, u = 255 * c * k1, l = LeakDC.ar(x, c), h = (Delay1.ar(l) * (k2 / k1) + l).clip2(1 / (c * k1)), m = h.abs; h * Integrator.ar((m * (m * (m * (0.0003518707 * u.cubed) + (0.061636214 * u.squared)) + (0.70576611 * u)) + 1.0019689) / (m * (m * (0.0024453558 * u.squared) + (0.22559948 * u)) + 1), c) * (amt * 0.0094440783 * k1 * c * f) + x };
+        var csoft = { arg v; var c = v.clip2(1); c * (c.squared * -0.5 + 1.5) }, tri = { arg d; (d - 2048).abs * -0.00048828125 + 1 };
         var fin = { arg m, hold; var l = Lag.kr(m, 0.04); l.min(DelayN.kr(l, hold, hold)) };
-        var defDir, stamp, cached, keep, fxs, voiceDef, useTG;
+        var bpan = { arg x, az, v;
+            var tk = SampleRate.ir / 3920, d = (tk + 1).reciprocal, k = 1.2566 * tk * d, c = 0.3889 * tk * d;
+            var th = az.abs * 0.5pi, g = x * v, h = LeakDC.ar(g, (tk - 1) * d);
+            var n = Delay1.ar(h * (SinOsc.kr(0, th * -1.2 + 1.1pi) * k + c) + g), f = DelayL.ar(h * (SinOsc.kr(0, th * 1.2 + 1.1pi) * k + c) + g, 0.001, (th + SinOsc.kr(0, th)) * 0.000255 + SampleDur.ir);
+            Select.ar(az > 0, [[n, f], [f, n]])
+        };
+        var defDir, stamp, cached, keep, fxs, voiceDef, useTG, stale;
         nornsAddr = NetAddr("127.0.0.1", 10111);
         buffersL = Array.fill(2, { Buffer.alloc(context.server, context.server.sampleRate * 1); });
         buffersR = Array.fill(2, { Buffer.alloc(context.server, context.server.sampleRate * 1); });
@@ -103,7 +121,7 @@ alloc {
         meterBuses = Array.fill(2, { Bus.control(context.server, 2); });
         delayWetBus = Bus.audio(context.server, 2);
         voiceRunning = Array.fill(2, { false });
-        lastPos = [0, 0]; seekPos = [0, 0]; dryOn = [false, false]; inMono = [0, 0]; currentEnvSelect = [0, 0]; fxTok = IdentityDictionary.new;
+        lastPos = [0, 0]; seekPos = [0, 0]; dryOn = [false, false]; inMono = [0, 0]; currentEnvSelect = [0, 0]; fxTok = IdentityDictionary.new; fxLive = IdentityDictionary.new; octMix = [0, 0];
 
         grainEnvs = [
             Env.new([0, 1, 1, 0], [0.15, 0.7, 0.15], [4, 0, -4]),
@@ -120,12 +138,12 @@ alloc {
         context.server.sync;
 
         voiceDef = { arg name, tg; SynthDef(name, {
-                arg out, voice, buf_l, buf_r, pos, speed, jitter, size, density, density_mod_amt, pitch_offset, pan, spread, gain, t_reset_pos, granular_gain, pitch_mode, subharmonics_1, subharmonics_2, subharmonics_3, overtones_1, overtones_2, direction_mod, size_variation, smoothbass, probability, env_select = 0, pitch_random_prob=0, pitch_random_scale_buf=0, pitch_random_scale_len=1, pitch_random_direction=1, ratcheting_prob=0, pitch_lag_time, rec_pos_bus = -1, key_hold = 1, key_gate = 0, ad_a = 0.005, ad_d = 0.3, vel_amp = 1, t_key_trig = 0, amp_bus, amp_randomize = 0, is_stereo = 0, norm = 1, rscale = 1, meter_bus = 0, env0 = 0, env1 = 0, env2 = 0, rrate = 30, grain_budget = 128;
+                arg out, voice, buf_l, buf_r, pos, speed, jitter, size, density, density_mod_amt, pitch_offset, pan, spread, gain, t_reset_pos, granular_gain, pitch_mode, subharmonics_1, subharmonics_2, subharmonics_3, overtones_1, overtones_2, direction_mod, size_variation, smoothbass, probability, env_select = 0, pitch_random_prob=0, pitch_random_scale_buf=0, pitch_random_scale_len=1, pitch_random_direction=1, ratcheting_prob=0, pitch_lag_time, rec_pos_bus = -1, key_hold = 1, key_gate = 0, ad_a = 0.005, ad_d = 0.3, vel_amp = 1, t_key_trig = 0, amp_bus, amp_randomize = 0, is_stereo = 0, norm = 1, rscale = 1, meter_bus = 0, env0 = 0, env1 = 0, env2 = 0, rrate = 30, grain_budget = 128, bin = 0;
                 var main_vol = 1 / (1 + subharmonics_1 + subharmonics_2 + subharmonics_3 + overtones_1 + overtones_2);
                 var volumes = [main_vol, subharmonics_1 * main_vol * 2, subharmonics_2 * main_vol * 2, subharmonics_3 * main_vol * 2, overtones_1 * main_vol * 1.5, overtones_2 * main_vol * 1.5];
                 var envs = [env0, env1, env2], harmonics = [1, 1/2, 1/4, 1/8, 2, 4], spreadMults = [1.0, 0.5, 0.25, 0.0, 1.0, 1.0], stereoSpreadMults = [1.0, 0.6, 0.3, 0.0, 1.0, 1.0], haasOffsets = [0.0015, 0.006, 0.0005, 0.0, 0.003, 0.005], detuneCents = [0.0, 0.0, 0.0, 0.0, 2.0, 3.0];
                 var dmod_half = density_mod_amt * 0.5, density_mod, base_trig, ratchet_gate, key_env, grain_trig, rand_val, rand_val2, grain_amp_rand, grain_size, grain_direction, buf_dur_recip, jitter_sig, buf_pos, grain_pitch, grain_rate, envBuf, gpos;
-                var pan_dist_l, pan_dist_r, pan_flip, pan_alt, pan_k, st_c, report_pan, cap, conc, csub, c_main, c_sub, m_amp, s_amp, pinc, layers, keep_main, keep_sub, h_scale, h_amp, gate_on, keeps, htrig, sizes, rates, amps, sig_mix, w, amp_scale, p, q;
+                var pan_dist_l, pan_dist_r, pan_flip, pan_alt, pan_k, ap, ak, st_c, report_pan, cap, conc, csub, c_main, c_sub, m_amp, s_amp, pinc, layers, keep_main, keep_sub, h_scale, h_amp, gate_on, keeps, htrig, sizes, rates, amps, sig_mix, w, amp_scale, p, q;
                 speed = Lag.kr(speed, 1);
                 density_mod = density * (2 ** LFNoise1.kr(density, dmod_half, dmod_half));
                 base_trig = HPZ1.kr(Phasor.kr(trig: t_key_trig, rate: density_mod / ControlRate.ir, start: 0, end: 1, resetPos: 0)) < 0;
@@ -150,6 +168,8 @@ alloc {
                 pan_dist_l = { var u = TRand.kr(trig: grain_trig, lo: -1, hi: 1); (u.sign * u.abs.sqrt * (1 - pan_alt)) + (pan_flip * pan_alt) }.value;
                 pan_dist_r = { var u = TRand.kr(trig: grain_trig, lo: -1, hi: 1); (u.sign * u.abs.sqrt * (1 - pan_alt)) + (pan_flip * pan_alt) }.value;
                 pan_k = 1 - pan.abs;
+                ap = pan * (1 - Lag.kr(bin, 0.05));
+                ak = 1 - ap.abs;
                 report_pan = (pan + (spread * 0.5 * (pan_dist_l + pan_dist_r) * pan_k)).clip(-1.0, 1.0);
                 st_c = is_stereo * (spread - 1);
                 cap = (grain_budget * 0.5).min(56);
@@ -175,7 +195,7 @@ alloc {
                     var a = spreadMults[i], b = stereoSpreadMults[i], hd = haasOffsets[i] * spread;
                     var half = spread * if(a == b, { a }, { a + ((b - a) * is_stereo) }), cen = st_c * b, dur = sizes[[0, 1, 1, 1, 0, 0][i]];
                     var rate_r = if(detuneCents[i] > 0, { rates[i] * ((detuneCents[i] * spread) / 1200).midiratio }, { rates[i] });
-                    var pan_l = (pan + ((cen + (half * pan_dist_l)) * pan_k)).clip(-1.0, 1.0), pan_r = (pan + (((half * pan_dist_r) - cen) * pan_k)).clip(-1.0, 1.0);
+                    var pan_l = (ap + ((cen + (half * pan_dist_l)) * ak)).clip(-1.0, 1.0), pan_r = (ap + (((half * pan_dist_r) - cen) * ak)).clip(-1.0, 1.0);
                     var nblk, trig_l;
                     if(tg, {
                         nblk = if(haasOffsets[i] > 0, { ((hd * ControlRate.ir) + 0.5).floor * (hd > (0.5 / ControlRate.ir)) }, { 0 });
@@ -211,20 +231,21 @@ alloc {
         });
         ("twins: grains via " ++ if(useTG, { "TwinGrain" }, { "GrainBuf" })).postln;
         defDir = Platform.userHomeDir ++ "/dust/data/twins/defs/";
-        stamp = { File.mtime(this.class.filenameSymbol.asString).asString ++ "_" ++ Main.version ++ if(useTG, { "_tg" }, { "" }) }.try({ "" });
+        stamp = if(srcHash != 0, { srcHash.asString ++ "_" ++ Main.version ++ if(useTG, { "_tg" }, { "" }) }, { "" });
+        stale = srcHash != { File.use(this.class.filenameSymbol.asString, "r", { arg f; f.readAllString }).hash }.try({ srcHash });
         cached = (stamp.size > 0) and: { { File.use(defDir ++ "stamp", "r", { arg f; f.readAllString }) == stamp }.try({ false }) };
         keep = { arg d; d.add; if(stamp.size > 0, { { d.writeDefFile(defDir) }.try }) };
         if(cached, { context.server.sendMsg(\d_loadDir, defDir) }, {
-            if(stamp.size > 0, { { File.mkdir(defDir); (defDir ++ "*.scsyndef").pathMatch.do({ arg f; File.delete(f) }); File.delete(defDir ++ "stamp") }.try });
+            if(stamp.size > 0, { { File.mkdir(defDir); (defDir ++ "*").pathMatch.do({ arg f; File.delete(f) }) }.try });
 
             keep.(voiceDef.(\twvoice, useTG));
 
             keep.(SynthDef(\tweq, {
                 arg bus, low_gain = 0, mid_gain = 0, high_gain = 0;
-                var sig = In.ar(bus, 2);
-                sig = BLowShelf.ar(sig, 55, 6, Lag.kr(low_gain, 0.05));
-                sig = BPeakEQ.ar(sig, 700, 1, Lag.kr(mid_gain, 0.05));
-                sig = BHiShelf.ar(sig, 3900, 6, Lag.kr(high_gain, 0.05));
+                var sig = In.ar(bus, 2), m = Lag.kr(mid_gain, 0.05);
+                sig = BLowShelf.ar(sig, 110, 1.4, Lag.kr(low_gain, 0.05));
+                sig = BPeakEQ.ar(sig, 1000, 1.4 / ((m.abs * 0.041667) + 1), m);
+                sig = BHiShelf.ar(sig, 6000, 1.4, Lag.kr(high_gain, 0.05));
                 ReplaceOut.ar(bus, sig);
             }));
 
@@ -241,6 +262,12 @@ alloc {
                 ReplaceOut.ar(bus, (sig - dry) * Lag.kr(on, 0.03) + dry);
             }));
 
+            keep.(SynthDef(\twbin, {
+                arg bus, pan = 0, spread = 0, on = 0;
+                var x = In.ar(bus, 2), p = Lag.kr(pan, 0.05), s = Lag.kr(spread, 0.2), w = s * 0.5 + 0.33, g = s.squared * 0.16 + 0.5;
+                ReplaceOut.ar(bus, ((bpan.(x[0], (p - w).clip(-1, 1), g) + bpan.(x[1], (p + w).clip(-1, 1), g)) - x) * Lag.kr(on, 0.05) + x);
+            }));
+
             keep.(SynthDef(\twrouter, {
                 arg in, out, meter;
                 var sig = In.ar(in, 2);
@@ -249,7 +276,7 @@ alloc {
             }));
 
             keep.(SynthDef(\twdry, {
-                arg out, buf_l, buf_r, pos = 0, speed = 1, pan = 0, granular_gain = 1, t_reset_pos = 0, rec_pos_bus = -1, amp_bus, norm = 1, rscale = 1;
+                arg out, buf_l, buf_r, pos = 0, speed = 1, pan = 0, granular_gain = 1, t_reset_pos = 0, rec_pos_bus = -1, amp_bus, norm = 1, rscale = 1, bin = 0;
                 var buf_frames_l = BufFrames.kr(buf_l);
                 var lagged_speed = Lag.kr(speed, 1);
                 var buf_dur_recip = SampleRate.ir / buf_frames_l * rscale;
@@ -262,17 +289,17 @@ alloc {
                 var diff = (buf_pos - In.kr(rec_pos_bus.max(0)).max(0)).abs;
                 var dryFade = Select.kr((rec_pos_bus >= 0), [1.0, (diff.min(1.0 - diff) / ((0.03 * SampleRate.ir) / buf_frames_l)).clip(0, 1)]);
                 dry_sig = (dry_sig * (dryFade * norm)).tanh;
-                Out.ar(out, Balance2.ar(dry_sig[0], dry_sig[1], pan) * ((1 - granular_gain) * In.kr(amp_bus)));
+                Out.ar(out, Balance2.ar(dry_sig[0], dry_sig[1], pan * (1 - Lag.kr(bin, 0.05))) * ((1 - granular_gain) * In.kr(amp_bus)));
             }));
 
             keep.(SynthDef(\twdirect, {
-                arg out, pan, gain, isMono, voice, key_hold = 1, key_gate = 0, ad_a = 0.005, ad_d = 0.3, vel_amp = 1, rrate = 30;
+                arg out, pan, gain, isMono, voice, key_hold = 1, key_gate = 0, ad_a = 0.005, ad_d = 0.3, vel_amp = 1, rrate = 30, bin = 0;
                 var sig = SoundIn.ar([0, 1]);
                 var report_trig = Impulse.kr(rrate.clip(1, 60));
                 var key_env = EnvGen.kr(Env.asr(ad_a, 1, ad_d, \sin), gate: key_gate.max(key_hold));
                 var peak_reset = Delay1.kr(report_trig);
                 sig = Select.ar(isMono, [sig, [sig[0], sig[0]]]);
-                sig = Balance2.ar(sig[0], sig[1], pan);
+                sig = Balance2.ar(sig[0], sig[1], pan * (1 - Lag.kr(bin, 0.05)));
                 sig = (sig * (Lag.kr(gain) * key_env * vel_amp)).tanh;
                 SendReply.kr(report_trig, '/voice_peak', [voice, Peak.kr(sig[0], peak_reset), Peak.kr(sig[1], peak_reset)]);
                 Out.ar(out, sig);
@@ -335,7 +362,7 @@ alloc {
                 dryAmp = Amplitude.kr(input.sum, 0.005, 0.05);
                 duck = LagUD.kr((1 - (dryAmp.sqrt * duck_amt * 6).clip(0, 1)), 0.15, 0.02);
                 SendReply.kr(Impulse.kr(10), '/delay_duck', [duck]);
-                wet = wet * (Lag.kr(mix, 0.04) * 1.6 * duck);
+                wet = wet * (Lag.kr(mix, 0.04) * 1.8 * duck);
                 Out.ar(wbus, wet);
                 ReplaceOut.ar(bus, input + wet);
             }));
@@ -359,21 +386,22 @@ alloc {
 
             keep.(SynthDef(\twplate, {
                 arg bus, dbus, mix = 0, ser = 0.25, decay = 0.9, damp = 0.3, pre = 0.02, mdepth = 0.3, mrate = 0.5, flush = 0, frz = 0;
-                var x = In.ar(bus, 2), r = 29761.reciprocal, kill = 1 - flush, fz = Lag.kr(frz, 0.1), dk = decay + ((0.9999 - decay) * fz), dm = damp * (1 - fz);
+                var x = In.ar(bus, 2), r = 29761.reciprocal, kill = 1 - flush, fz = Lag.kr(frz, 0.1), nfz = 1 - fz, dk = decay + ((0.9999 - decay) * fz), dm = damp * nfz;
                 var g = { arg t, k; k.sign * (-3 * t / log10(k.abs)) };
                 var ap = { arg s, t, k; AllpassN.ar(s, t * r, t * r, g.(t * r, k)) };
-                var m = SinOsc.kr(mrate * [1, 0.8], [0, pi], mdepth * 32 * r);
-                var d = DelayN.ar(HPF.ar(x - (In.ar(dbus, 2) * (1 - Lag.kr(ser, 0.05))), 80) * (kill * (1 - fz)), 0.25, pre);
+                var md = Lag.kr((mdepth * 0.005 / mrate.max(0.05)).min(0.03), 0.5);
+                var m = md * (1 + SinOsc.kr(mrate * [1, 0.89] * LFDNoise3.kr(0.13 ! 2, 0.4, 1), [0, 1.6]));
+                var d = DelayN.ar(HPF.ar(x - (In.ar(dbus, 2) * (1 - Lag.kr(ser, 0.05))), 80) * (kill * nfz), 0.25, pre);
                 var a1, a2, a3, a4, b1, b2, b3, b4, wl, wr;
                 d = ap.(d, [142, 151], 0.75);
                 d = ap.(d, [107, 113], 0.75);
                 d = ap.(d, [379, 397], 0.625);
                 d = ap.(d, [277, 289], 0.625);
-                a1 = AllpassC.ar(d[1] + (LocalIn.ar(1) * dk), 704 * r, 672 * r + m[0], g.(672 * r, -0.7));
+                a1 = AllpassC.ar(d[1] + (LocalIn.ar(1) * dk), 672 * r + 0.06, 672 * r + m[0], g.(672 * r, -0.7));
                 a2 = OnePole.ar(DelayN.ar(a1, 4453 * r, 4453 * r), dm) * dk;
                 a3 = ap.(a2, 1800, 0.5);
                 a4 = DelayN.ar(a3, 3720 * r, 3720 * r);
-                b1 = AllpassC.ar(d[0] + (a4 * dk), 940 * r, 908 * r + m[1], g.(908 * r, -0.7));
+                b1 = AllpassC.ar(d[0] + (a4 * dk), 908 * r + 0.06, 908 * r + m[1], g.(908 * r, -0.7));
                 b2 = OnePole.ar(DelayN.ar(b1, 4217 * r, 4217 * r), dm) * dk;
                 b3 = ap.(b2, 2656, 0.5);
                 b4 = DelayN.ar(b3, 3163 * r, 3163 * r);
@@ -386,7 +414,7 @@ alloc {
             keep.(SynthDef(\twshimmer, {
                 arg bus, mix = 0.0, lowpass1 = 13000, hipass1 = 1400, pitchv1 = 0.02, fb1 = 0.0, fbDelay1 = 0.15, shimmer_oct1 = 2, mod_mix = 0, flush = 0;
                 var input = In.ar(bus, 2);
-                var pit = PitchShift.ar(HPF.ar(input * (1 - flush), hipass1), 0.5, shimmer_oct1, pitchv1, 1, mul: 8);
+                var pit = PitchShift.ar(HPF.ar(input * (1 - flush), hipass1), 0.5, shimmer_oct1, pitchv1, 1, mul: 10);
                 var actualMix = Lag.kr(mix, 0.04) * Select.kr(mod_mix, [1.0, LFNoise1.kr(0.25).range(0.0, 1.0)]);
                 pit = LPF.ar(pit + (LocalIn.ar(2) * fb1 * (1 - flush)), lowpass1);
                 LocalOut.ar(DelayC.ar(pit, 1.0, (fbDelay1 + SinOsc.kr([0.07, 0.09], [0, 0.5pi], 0.002)).clip(0.001, 1.0)).softclip);
@@ -394,17 +422,15 @@ alloc {
             }));
 
             keep.(SynthDef(\twprism, {
-                arg bus, mix = 0, bright = 0.5, strike = 0.25, ring = 1, band = 1500, flush = 0;
-                var x = In.ar(bus, 2), hb = HPF.ar(x, band), h = LPF.ar(LPF.ar(hb, band * 2), band * 2), dt = [0.0173, 0.0229, 0.0293, 0.0359];
-                var en = LagUD.kr(Amplitude.kr(h[0].abs.max(h[1].abs), 0.002, 0.05), 0.004, 0.4), eb = Amplitude.kr(hb[0].abs.max(hb[1].abs), 0.004, 0.4) * 0.5;
-                var tr = LagUD.kr(((en / Lag.kr(en, 0.15).max(0.0001)) - 1.15).clip(0, 2), 0.004, 0.15), w4 = bright.squared * 4.8, w3 = bright * 3.2;
-                var u = (h * en.max(eb).max(0.002).reciprocal).clip2(1), q = LocalIn.ar(4), a, z;
-                a = u * ((u * ((u * ((u * w4) + w3)) + (2 - (bright * 1.4) - w4))) - (w3 * 0.75));
-                a = AllpassN.ar(HPF.ar(a, band * 2.2) * (en * ((1 - strike) + (tr * strike * 1.5)) * (1 - flush)), 0.01, [0.0031, 0.0043], 0.03);
-                z = [q[0] + q[1] + q[2] + q[3], q[0] - q[1] + q[2] - q[3], q[0] + q[1] - q[2] - q[3], q[0] - q[1] - q[2] + q[3]] * 0.5;
-                z = OnePole.ar(DelayN.ar(z + [a[0], a[1], a[0].neg, a[1].neg], 0.04, dt - ControlDur.ir), 0.3) * (0.001 ** (dt / ring));
-                LocalOut.ar(z);
-                ReplaceOut.ar(bus, x + ((a + ([z[0] + z[2], z[1] + z[3]] * ((1 - (0.001 ** (0.052 / ring))) ** 0.25))) * (Lag.kr(mix, 0.05).squared * 4)));
+                arg bus, mix = 0, tone = 0.5, ring = 1, flush = 0;
+                var x = In.ar(bus, 2), f = tone.linexp(0, 1, 400, 1800), k = 1 - flush, h = LPF.ar(HPF.ar(x.sum * 0.5, f), f * 3);
+                var en = LagUD.kr(Amplitude.kr(h, 0.004, 0.08), 0.005, 0.25), tr = LagUD.kr(((en / Lag.kr(en, 0.2).max(0.0001)) - 1.1).clip(0, 1), 0.004, 0.2);
+                var g = LPF.ar((PitchShift.ar(h, 0.08, [2, 4], 0, 0.004) * [1 - (tone * 0.6), 0.4 + (tone * 0.6)]).sum, 14000) * ((0.75 + (tr * 0.8)) * k);
+                var a = AllpassN.ar(g, 0.02, [0.0047, 0.0061], 0.05), q = LocalIn.ar(4), dt = [0.0413, 0.0517, 0.0631, 0.0739];
+                var s01 = q[0] + q[1], d01 = q[0] - q[1], s23 = q[2] + q[3], d23 = q[2] - q[3], z = [s01 + s23, d01 + d23, s01 - s23, d01 - d23] * 0.5;
+                z = OnePole.ar(DelayL.ar(z + [a[0], a[1], a[0].neg, a[1].neg], 0.08, dt + SinOsc.kr([0.31, 0.37, 0.43, 0.53], [0, 1, 2, 3], 0.0004) - ControlDur.ir), 0.15) * (0.001 ** (dt / ring));
+                LocalOut.ar(z * k);
+                ReplaceOut.ar(bus, x + ((a + ([z[0] + z[2], z[1] + z[3]] * ((1 - (0.001 ** (0.06 / ring))) ** 0.25))) * (Lag.kr(mix, 0.05).squared * (2 ** (tone * 1.2)) * 1.6)));
             }));
 
             keep.(SynthDef(\twmonobass, {
@@ -429,34 +455,30 @@ alloc {
 
             keep.(SynthDef(\twdimension, {
                 arg bus, mix = 0;
-                var sig = In.ar(bus, 2);
-                var chorus = { arg input, delayTime, rate, depth; DelayL.ar(input, 0.05, delayTime + (SinOsc.kr(rate, [0, pi/2]) * (depth * 0.02))) };
-                var v1 = chorus.(sig, 0.0125, 0.594, 0.16), v2 = chorus.(sig, 0.01625, 0.606, 0.18), v3 = chorus.(sig, 0.02125, 0.588, 0.2), v4 = chorus.(sig, 0.02625, 0.612, 0.14);
-                var wide = [v1[0] * 0.25 + v2[0] * 0.25 + v3[1] * 0.25 + v4[1] * 0.25, v1[1] * 0.25 + v2[1] * 0.25 + v3[0] * 0.25 + v4[0] * 0.25] * 6;
-                ReplaceOut.ar(bus, XFade2.ar(sig, wide, fin.(mix, 0.05) * 2 - 1));
+                var x = In.ar(bus, 2), m = LPF.ar(HPF.ar(x.sum * 0.5, 140), 11000), ph = [0, 2pi / 3, 4pi / 3];
+                var w = DelayC.ar(m, 0.02, SinOsc.kr(0.5, ph, 0.005, 0.0105) + SinOsc.kr(5.5, ph + 0.5, 0.00045));
+                var e = (x * 0.56) + ([w[0] + (w[1] * 0.7) - (w[2] * 0.45), w[2] + (w[1] * 0.7) - (w[0] * 0.45)] * 1.19);
+                ReplaceOut.ar(bus, (e - x) * fin.(mix, 0.03).sqrt + x);
             }));
 
             keep.(SynthDef(\twtape, {
                 arg bus, mix = 0;
-                var os = SampleRate.ir / 44100, sh = 0.596, fd = 0.6.pow(6) * 0.0011338, fhz = 0.4.cubed * 140.37, ob = 0.865.cubed * 44100, d, hs, x2, hb, lk;
-                var x = In.ar(bus, 2), sig = t9dub.(x * 2.25 + WhiteNoise.ar(1e-18), (1 - sh) / os, 1.2, 2.848, 1.152);
-                sig = DelayC.ar(sig, 0.003, SinOsc.kr(fhz * LFNoise1.kr(fhz * 0.5 ! 2).range(0.24, 0.98), pi, fd, fd));
-                sig = Slew.ar(sig, ob, ob);
-                d = Delay1.ar(sig) - sig;
-                hs = ((Delay1.ar(d * 0.5 + sig) - sig).abs * 0.12).min(1);
-                hs = hs * (hs * -0.5 + 1);
-                sig = (d * hs + sig).clip2(2.305929);
+                var os = SampleRate.ir / 44100, sh = 0.596, g = 0.6309573, fd = 0.6.pow(6) * 0.0011338, fhz = 0.4.cubed * 140.37, ob = 0.865.cubed * 19600, p, hs, x2, k, w;
+                var sig = t9dub.(In.ar(bus, 2), (1 - sh) / os, 1.2 / 2.25, 2.848 * 2.25, 1.152 * 2.25);
+                sig = Slew.ar(DelayC.ar(sig, 0.003, SinOsc.kr(LFNoise1.kr(fhz * 0.5 ! 2).range(fhz * 0.24, fhz * 0.98), pi, fd, fd)), ob, ob);
+                p = Delay1.ar(sig);
+                hs = (LPZ1.ar(p) - sig).abs.min(3.7037037);
+                hs = hs * (hs * -0.03645 + 0.27);
+                sig = ((p - sig) * hs + sig).clip2(1.0248573);
                 x2 = sig.squared;
-                sig = sig * (x2 * (x2 * (x2 * (x2 * (x2 * -0.000000100208 + 0.00000444473) - 0.0003952447) + 0.014492754) - 0.16666667) + 1);
+                sig = sig * (x2 * (x2 * (x2 * (x2 * (x2 * -0.00047305329 + 0.0041446515) + -0.072802057) + 0.52730693) + -1.197833) + 1.4196539);
                 sig = (Delay1.ar(sig) - sig) * hs + sig;
-                lk = (OnePole.ar(LocalIn.ar(2).squared, 0.998) * (0.0927 / os)).clip(1e-6, 0.9);
-                hb = OnePole.ar(sig * (0.066 / os) * (1 - lk) / lk, 1 - lk);
-                LocalOut.ar(hb);
-                hb = BPF.ar(BPF.ar(hb, 60, 1.618), 56.25, 1.618);
-                sig = (t9dub.(hb * 0.33 + sig, sh / os, -0.8, 2.628, 1.372) * 0.6309573).clip2(0.9085097);
+                k = (Integrator.ar(LocalIn.ar(2).squared, 0.998) * (-0.0000020286058 / os.cubed) + 1).clip(0.1, 0.999999);
+                w = FOS.ar(sig * k, DC.ar(1), DC.ar(0), k);
+                LocalOut.ar(w);
+                sig = t9dub.(BPF.ar(BPF.ar(w, 60, 1.618), 56.25, 1.618) * (0.02178 / os) + sig, sh / os, -0.8 * g, 2.628 / g, 1.372 / g).clip2(0.9085097);
                 x2 = HPZ1.ar(sig).abs;
-                sig = sig.clip2(0.94 / (x2.max(Delay1.ar(x2)) * 2.7972026 + 1));
-                ReplaceOut.ar(bus, (sig - x) * fin.(mix, 0.005) + x);
+                XOut.ar(bus, fin.(mix, 0.005), sig.clip2(0.94 / (x2.max(Delay1.ar(x2)) * 2.7972026 + 1)));
             }));
 
             keep.(SynthDef(\twwobble, {
@@ -565,10 +587,9 @@ alloc {
 
             keep.(SynthDef(\twstchorus, {
                 arg bus, mix = 0;
-                var dry = In.ar(bus, 2), sp = (0.5 / 6 + 0.32).pow(10), dp = 0.6 / 60 / sp;
-                var air = OnePole.ar(dry * 252.1646, -0.9921), t = SinOsc.ar(sp * 7018.73, [1.16355, pi], dp, dp + 1) / 44100;
-                var wet = DelayN.ar(HPZ2.ar(air), 0.14, t) * -0.04 + DelayL.ar(LPZ1.ar(air), 0.14, t);
-                ReplaceOut.ar(bus, XFade2.ar(dry, wet, fin.(mix, 0.006) * 2 - 1));
+                var x = In.ar(bus, 2), m = LPF.ar(HPF.ar(x.sum * 0.5, 120), 10000), l = Lag.kr(LFTri.kr(0.7), 0.06);
+                var w = DelayC.ar(m, 0.015, [0.0065 + (l * 0.005), 0.0065 - (l * 0.005)]);
+                ReplaceOut.ar(bus, (((x * 0.62) + (w * 1.25)) - x) * fin.(mix, 0.02).sqrt + x);
             }));
 
             keep.(SynthDef(\twspiral, {
@@ -589,8 +610,8 @@ alloc {
 
             keep.(SynthDef(\twgenloss, {
                 arg bus, mix = 0;
-                var x = In.ar(bus, 2), m = SinOsc.ar(0.7, 0, 132) + SinOsc.ar(8, 0, 30) + OnePole.ar(WhiteNoise.ar(90), 0.9988);
-                var w = DelayL.ar(csoft.(x * 1.8), 0.025, (m + 529) / 44100);
+                var x = In.ar(bus, 2), m = SinOsc.kr(0.7, 1.4pi * ControlDur.ir, 132) + SinOsc.kr(8, 16pi * ControlDur.ir, 30) + 529;
+                var w = DelayL.ar(csoft.(x * 1.8), 0.025, (OnePole.ar(WhiteNoise.ar(90), 0.9988) + m) / 44100);
                 w = OnePole.ar(w - OnePole.ar(w, 0.988), 0.77) + WhiteNoise.ar(0.0006 ! 2);
                 ReplaceOut.ar(bus, (w * 1.15 - x) * fin.(mix, 0.025) + x);
             }));
@@ -604,13 +625,19 @@ alloc {
                 ReplaceOut.ar(bus, (y - x) * Lag.kr(mix, 0.04) + x);
             }));
 
-            keep.(SynthDef(\twsub, {
-                arg bus, mix = 0, detune = 0.65;
-                var x = In.ar(bus, 2), mono = x.sum * 0.5, off = SinOsc.kr(0.15, 0, detune * 0.0173287), s = SampleDur.ir;
-                var d1 = (Phasor.ar(0, [0.5 - off, 0.5 + off], 0, 4096) + [0, 2048]) % 4096, d2 = (d1 + 2048) % 4096;
-                var v = DelayL.ar(mono, 0.1, d1 * s) * tri.(d1) + (DelayL.ar(mono, 0.1, d2 * s) * tri.(d2));
-                ReplaceOut.ar(bus, (OnePole.ar(csoft.(v * 2.5), 0.89 ** (44100 * s)) - x) * fin.(mix, 0.09) + x);
-            }));
+            keep.(SynthDef(\twocttap, { arg bus, obus; Out.ar(obus, In.ar(bus, 2)) }));
+
+            [\twsub, \twsuper].do({ arg name, k;
+                keep.(SynthDef(name, {
+                    arg bus, obus, mix = 0, other = 0, detune = 0.65;
+                    var y = In.ar(bus, 2), x = In.ar(obus, 2), mono = x.sum * 0.5, s = SampleDur.ir, cm = detune * 0.6, t = Lag.kr(mix + other, 0.04);
+                    var lfo = SinOsc.kr([0.53, 0.71], [0, 1], 0.5, [-1, 1]) * (detune * [0.0075, 0.03][k]);
+                    var p = Phasor.ar(0, [0.5, -1][k] + lfo, 0, 4096), d1 = [p[0], (p[1] + 2048) % 4096], d2 = (d1 + 2048) % 4096;
+                    var b = DelayL.ar(mono, 0.1, d2 * s), v = (DelayL.ar(mono, 0.1, d1 * s) - b) * tri.(d1) + b;
+                    var w = OnePole.ar(csoft.((v + (v.reverse * cm)) * ((cm.squared + 1).sqrt.reciprocal * [2.5, 2.1][k])), [0.89, 0.425][k] ** (44100 * s));
+                    ReplaceOut.ar(bus, (w - (x * (t.min(1) / t.max(1e-6)))) * fin.(mix, 0.09) + y);
+                }));
+            });
 
             keep.(SynthDef(\twreel, {
                 arg bus, mix = 0;
@@ -659,6 +686,7 @@ alloc {
         eqSynths = Array.fill(2, { arg i; Synth.newPaused(\tweq, [\bus, voiceBuses[i].index], context.xg, 'addToTail') });
         tiltSynths = Array.fill(2, { arg i; Synth.newPaused(\twtilt, [\bus, voiceBuses[i].index], context.xg, 'addToTail') });
         filterSynths = Array.fill(2, { arg i; Synth.newPaused(\twfilter, [\bus, voiceBuses[i].index, \cutoff, currentCutoff[i], \hpf, currentHpf[i], \lpf_gain, currentlpf_gain[i]], context.xg, 'addToTail') });
+        binSynths = Array.fill(2, { arg i; Synth.newPaused(\twbin, [\bus, voiceBuses[i].index, \pan, currentPan[i], \spread, currentSpread[i]], context.xg, 'addToTail') });
         filterRouters = Array.fill(2, { arg i; Synth.new(\twrouter, [\in, voiceBuses[i].index, \out, context.out_b.index, \meter, meterBuses[i].index], context.xg, 'addToTail') });
 
         fxs = { arg def ...a; Synth.newPaused(def, [\bus, context.out_b.index] ++ a, context.xg, 'addToTail') };
@@ -676,7 +704,10 @@ alloc {
         genlossEffect = fxs.(\twgenloss);
         chewEffect = fxs.(\twchew);
         lossdegradeEffect = fxs.(\twloss);
-        subEffect = fxs.(\twsub);
+        octBus = Bus.audio(context.server, 2);
+        octTap = fxs.(\twocttap, \obus, octBus.index);
+        subEffect = fxs.(\twsub, \obus, octBus.index);
+        superEffect = fxs.(\twsuper, \obus, octBus.index);
         shimmerEffect = fxs.(\twshimmer);
         prismEffect = fxs.(\twprism);
         rotateEffect = fxs.(\twrotate);
@@ -697,7 +728,7 @@ alloc {
             [delayEffect, \delay, \delay, \fb_amt, \fb_amt, \dhpf, \dhpf, \lpf, \lpf, \w_rate, \w_rate, \stereo, \stereo, \delay_duck, \duck_amt, \d_ratio, \ratio],
             [reverbEffect, \rev_series, \ser, \rev_decay, \decay, \rev_damp, \damp, \rev_pre, \pre, \rev_mdepth, \mdepth, \rev_mrate, \mrate, \rev_freeze, \frz],
             [haloEffect, \halo_time, \time, \halo_fb, \fb, \halo_depth, \depth, \halo_rate, \rate, \halo_sat, \sat, \halo_tone, \tone, \halo_lowcut, \lowcut],
-            [prismEffect, \prism_bright, \bright, \prism_strike, \strike, \prism_ring, \ring, \prism_band, \band],
+            [prismEffect, \prism_tone, \tone, \prism_ring, \ring],
             [shimmerEffect, \shimmer_mod1, \mod_mix, \shimmer_oct1, \shimmer_oct1, \lowpass1, \lowpass1, \hipass1, \hipass1, \pitchv1, \pitchv1, \fb1, \fb1, \fbDelay1, \fbDelay1],
             [analogDriveEffect, \analogdrive_drive, \drive, \analogdrive_tone, \tone, \analogdrive_mode, \mode, \analogdrive_mod, \mod_mix],
             [bitcrushEffect, \bitcrush_rate, \rate, \bitcrush_bits, \bits, \bitcrush_mod, \mod_mix],
@@ -709,9 +740,8 @@ alloc {
             [ringmodEffect, \ringmod_rate, \rate, \ringmod_sweep, \sweep],
             [spiralEffect, \spiral_bpm, \bpm, \spiral_div, \div, \spiral_feedback, \feedback, \spiral_rise, \rise, \spiral_glide, \glide, \spiral_span, \span, \spiral_tone, \tone],
             [fuzzEffect, \fuzz_octave, \octave, \fuzz_gain, \gain, \fuzz_tone, \tone],
-            [subEffect, \sub_detune, \detune],
             [vibeEffect, \vibe_drift, \drift]
-        ].do({ arg row; var syn = row[0]; row.drop(1).pairsDo({ arg cmd, key; this.addCommand(cmd, "f", { arg msg; syn.set(key, msg[1]) }) }) });
+        ].do({ arg row; var id = row[0].nodeID; row.drop(1).pairsDo({ arg cmd, key; this.addCommand(cmd, "f", { arg msg; context.server.sendMsg(15, id, key, msg[1]) }) }) });
 
         [
             [\mix, delayEffect, \mix, 5.1], [\rev_mix, reverbEffect, \mix, 1.5], [\halo_mix, haloEffect, \mix, 2.1], [\prism_mix, prismEffect, \mix, 4.1],
@@ -720,10 +750,15 @@ alloc {
             [\chew_depth, chewEffect, \chew_depth, 0.06], [\lossdegrade_mix, lossdegradeEffect, \mix, 0.06], [\resonator_mix, resonatorEffect, \mix, 5.1],
             [\wavefold_mix, wavefoldEffect, \mix, 0.06], [\ringmod_mix, ringmodEffect, \mix, 0.06], [\stchorus_mix, stChorusEffect, \mix, 0.06],
             [\spiral_mix, spiralEffect, \mix, 2.8], [\genloss_mix, genlossEffect, \mix, 0.06], [\fuzz_mix, fuzzEffect, \mix, 0.06],
-            [\sub_mix, subEffect, \mix, 0.06], [\reel_mix, reelEffect, \mix, 0.06], [\ott_mix, ottEffect, \mix, 0.06],
+            [\reel_mix, reelEffect, \mix, 0.06], [\ott_mix, ottEffect, \mix, 0.06],
             [\dimension_mix, dimensionEffect, \mix, 0.06], [\rspeed, rotateEffect, \rspeed, 0.06], [\vibe_mix, vibeEffect, \mix, 0.06],
             [\haas, haasEffect, \mix, 0.06], [\monobass_mix, monobassEffect, \mix, 0.06]
-        ].do({ arg c; this.addCommand(c[0], "f", { arg msg; c[1].set(c[2], msg[1]); this.fxRun(c[1], msg[1] > 0, c[3]); }); });
+        ].do({ arg c; var id = c[1].nodeID; this.addCommand(c[0], "f", { arg msg; context.server.sendMsg(15, id, c[2], msg[1]); this.fxRun(c[1], msg[1] > 0, c[3]); }); });
+
+        this.addCommand(\sub_mix, "f", { arg msg; this.octSet(0, msg[1]) });
+        this.addCommand(\super_mix, "f", { arg msg; this.octSet(1, msg[1]) });
+        this.addCommand(\sub_detune, "f", { arg msg; subEffect.set(\detune, msg[1]); superEffect.set(\detune, msg[1]) });
+        this.addCommand(\hello, "", { nornsAddr.sendMsg("/twins/hello", stale.binaryValue) });
 
         this.addCommand(\master, "f", { arg msg; levelEffect.set(\amp, msg[1]) });
         this.addCommand(\width, "f", { arg msg; widthEffect.set(\width, msg[1]); this.fxRun(widthEffect, msg[1] != 1, 0.06) });
@@ -747,7 +782,6 @@ alloc {
             [\probability, "if", currentProbability],
             [\size, "if", currentSize],
             [\density, "if", currentDensity],
-            [\spread, "if", currentSpread],
             [\pitch_lag, "if", currentPitchLag, \pitch_lag_time],
             [\key_hold, "ii", currentKeyHold],
             [\key_gate, "ii", currentKeyGate],
@@ -769,7 +803,9 @@ alloc {
         this.addCommand("reseek", "i", { arg msg; var voice = msg[1] - 1; if(voices[voice].notNil, { voices[voice].set(\t_reset_pos, 1); }); if(drySynths[voice].notNil, { drySynths[voice].set(\t_reset_pos, 1); }); });
         this.addCommand("speed", "if", { arg msg; var voice = msg[1] - 1; currentSpeed[voice] = msg[2]; voices[voice].set(\speed, msg[2]); drySynths[voice].set(\speed, msg[2]); });
         this.addCommand("jitter", "if", { arg msg; var voice = msg[1] - 1; currentJitter[voice] = msg[2]; voices[voice].set(\jitter, msg[2] / 2); });
-        this.addCommand("pan", "if", { arg msg; var voice = msg[1] - 1; currentPan[voice] = msg[2]; voices[voice].set(\pan, msg[2]); drySynths[voice].set(\pan, msg[2]); });
+        this.addCommand("pan", "if", { arg msg; var voice = msg[1] - 1; currentPan[voice] = msg[2]; voices[voice].set(\pan, msg[2]); drySynths[voice].set(\pan, msg[2]); binSynths[voice].set(\pan, msg[2]); });
+        this.addCommand("spread", "if", { arg msg; var voice = msg[1] - 1; currentSpread[voice] = msg[2]; voices[voice].set(\spread, msg[2]); binSynths[voice].set(\spread, msg[2]); });
+        this.addCommand("binaural", "i", { arg msg; binOn = msg[1]; 2.do({ arg i; binSynths[i].set(\on, binOn); this.fxRun(binSynths[i], binOn > 0, 0.08); voices[i].set(\bin, binOn); drySynths[i].set(\bin, binOn) }) });
         this.addCommand("volume", "if", { arg msg; var voice = msg[1] - 1; currentVolume[voice] = msg[2]; voices[voice].set(\gain, msg[2]); if(bounceTracks.notNil, { var t = bounceTracks[voice]; t[0].set(t[1], msg[2].max(1e-4).reciprocal); }); });
 
         this.addCommand("glitch_ratio", "f", { arg msg; currentGlitchRatio = msg[1]; glitchEffect.set(\glitch_ratio, currentGlitchRatio); this.fxRun(glitchEffect, (currentGlitchRatio > 0) && (currentGlitchMix > 0), 0.6); });
@@ -784,7 +820,7 @@ alloc {
         this.addCommand("key_ad", "iff", { arg msg; var voice = msg[1] - 1; currentAdA[voice] = msg[2]; currentAdD[voice] = msg[3]; if(voices[voice].notNil, { voices[voice].set(\ad_a, msg[2], \ad_d, msg[3]); }); });
         this.addCommand("set_live_input", "ii", { arg msg; var voice = msg[1] - 1; var enable = msg[2]; if (enable == 1, { this.cancelLoad(voice); if (liveInputRecorders[voice].notNil, { liveInputRecorders[voice].free; }); liveRecPosBuses[voice].set(-1.0); liveInputRecorders[voice] = this.newLiveRecorder(voice); voicesUsingLiveBuffer[voice] = true; voices[voice].set(\buf_l, liveInputBuffersL[voice], \buf_r, liveInputBuffersR[voice], \rec_pos_bus, liveRecPosBuses[voice].index, \is_stereo, 1, \norm, 1, \rscale, 1, \t_reset_pos, 1); voiceIsStereo[voice] = 1; voices[voice].run(true); drySynths[voice].set(\buf_l, liveInputBuffersL[voice], \buf_r, liveInputBuffersR[voice], \rec_pos_bus, liveRecPosBuses[voice].index, \norm, 1, \rscale, 1, \t_reset_pos, 1); voiceRunning[voice] = true; lastPos[voice] = seekPos[voice]; this.updateDryRun(voice); }, { if (liveInputRecorders[voice].notNil, { liveInputRecorders[voice].free; }); liveInputRecorders[voice] = nil; liveRecPosBuses[voice].set(-1.0); voices[voice].set(\rec_pos_bus, -1); drySynths[voice].set(\rec_pos_bus, -1); }); });
         this.addCommand("live_buffer_mix", "f", { arg msg; liveBufferMix = msg[1]; liveInputRecorders.do({ arg recorder; if (recorder.notNil, { recorder.set(\mix, liveBufferMix); }); }); });
-        this.addCommand("live_direct", "ii", { arg msg; var voice = msg[1] - 1; var enable = msg[2]; if (enable == 1, { this.cancelLoad(voice); if (voices[voice].notNil, { voices[voice].free; }); if (liveInputRecorders[voice].notNil, { liveInputRecorders[voice].free; liveInputRecorders[voice] = nil; }); voices[voice] = Synth.new(\twdirect, [\out, voiceBuses[voice].index, \pan, currentPan[voice] ? 0, \gain, currentVolume[voice] ? 1, \voice, voice, \isMono, inMono[voice], \key_hold, currentKeyHold[voice], \key_gate, currentKeyGate[voice], \ad_a, currentAdA[voice], \ad_d, currentAdD[voice], \vel_amp, currentVelAmp[voice], \rrate, reportRate], target: pg); voiceRunning[voice] = false; this.updateDryRun(voice); }, { if (voices[voice].notNil, { voices[voice].free; }); this.directOff(voice); }); });
+        this.addCommand("live_direct", "ii", { arg msg; var voice = msg[1] - 1; var enable = msg[2]; if (enable == 1, { this.cancelLoad(voice); if (voices[voice].notNil, { voices[voice].free; }); if (liveInputRecorders[voice].notNil, { liveInputRecorders[voice].free; liveInputRecorders[voice] = nil; }); voices[voice] = Synth.new(\twdirect, [\out, voiceBuses[voice].index, \pan, currentPan[voice] ? 0, \gain, currentVolume[voice] ? 1, \voice, voice, \isMono, inMono[voice], \key_hold, currentKeyHold[voice], \key_gate, currentKeyGate[voice], \ad_a, currentAdA[voice], \ad_d, currentAdD[voice], \vel_amp, currentVelAmp[voice], \rrate, reportRate, \bin, binOn], target: pg); voiceRunning[voice] = false; this.updateDryRun(voice); }, { if (voices[voice].notNil, { voices[voice].free; }); this.directOff(voice); }); });
         this.addCommand("isMono", "ii", { arg msg; var voice = msg[1] - 1; inMono[voice] = msg[2]; voices[voice].set(\isMono, msg[2]); });
         this.addCommand("live_mono", "ii", { arg msg; var voice = msg[1] - 1; var mono = msg[2]; inMono[voice] = mono; if(liveInputRecorders[voice].notNil, { liveInputRecorders[voice].set(\isMono, mono); }); if(voicesUsingLiveBuffer[voice] && voices[voice].notNil, { voices[voice].set(\is_stereo, 1 - mono); voiceIsStereo[voice] = 1 - mono; }); });
         this.addCommand("unload_all", "", { this.unloadAll(); });
@@ -819,10 +855,11 @@ updateDryRun { arg voice; var on = voiceRunning[voice] && (currentGranularGain[v
 
 free {
         fxTok = IdentityDictionary.new;
+        fxLive = IdentityDictionary.new;
         if(filterTok.notNil, { filterTok = filterTok + 1 });
-        [voices, drySynths, filterSynths, eqSynths, tiltSynths, filterRouters, liveInputRecorders].do({ arg col; col.do({ arg x; if(x.notNil, { x.free }); }); });
+        [voices, drySynths, filterSynths, eqSynths, tiltSynths, binSynths, filterRouters, liveInputRecorders].do({ arg col; col.do({ arg x; if(x.notNil, { x.free }); }); });
         2.do({ arg i; this.cancelLoad(i); this.freePair(buffersL[i], buffersR[i]); });
         [liveInputBuffersL, liveInputBuffersR, liveRecPosBuses, pitchScaleBuffers, grainEnvs, voiceBuses, voiceAmpBuses, meterBuses].do({ arg col; col.do({ arg b; if(b.notNil, { b.free }); }); });
-        [o, o_rec, o_voice_peak, o_delayduck, limiterEffect, reverbEffect, haloEffect, prismEffect, levelEffect, delayWetBus, vibeEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, spiralEffect, spiralBuffer, wobbleBuffer, glitchBuffer, silentBuffer, bufSine, bitcrushEffect, shimmerEffect, analogDriveEffect, resonatorEffect, wavefoldEffect, ringmodEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, lossdegradeEffect, sineEffect, wobbleEffect, glitchEffect, delayEffect, rotateEffect, haasEffect, dimensionEffect, dryGroup, pg].do({ arg x; if(x.notNil, { x.free }); });
+        [o, o_rec, o_voice_peak, o_delayduck, limiterEffect, reverbEffect, haloEffect, prismEffect, levelEffect, delayWetBus, vibeEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, superEffect, octTap, octBus, spiralEffect, spiralBuffer, wobbleBuffer, glitchBuffer, silentBuffer, bufSine, bitcrushEffect, shimmerEffect, analogDriveEffect, resonatorEffect, wavefoldEffect, ringmodEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, lossdegradeEffect, sineEffect, wobbleEffect, glitchEffect, delayEffect, rotateEffect, haasEffect, dimensionEffect, dryGroup, pg].do({ arg x; if(x.notNil, { x.free }); });
     }
 }

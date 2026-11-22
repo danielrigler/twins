@@ -24,7 +24,10 @@ local micro_font = {
   K = {{0,1,0},{1,0,1},{0,1,0}},
   A = {{0,0,1},{0,1,1},{1,1,1}},
   N = {{1,1,1},{1,0,1},{1,0,1}},
-  U = {{1,0,1},{1,0,1},{1,1,1}}
+  U = {{1,0,1},{1,0,1},{1,1,1}},
+  ["^"] = {{0,1,0},{1,0,1},{0,0,0}},
+  ["v"] = {{0,0,0},{1,0,1},{0,1,0}},
+  ["*"] = {{0,1,0},{1,0,1},{0,1,0}}
 }
 
 local micro_font_by_byte = {}
@@ -80,7 +83,7 @@ local IDS = {"delay_mix", "reverb_mix", "rev_freeze", "halo_mix", "shimmer_mix1"
   "fuzz_mix", "tape_mix", "sine_drive_wet", "wobble_mix", "chew_depth", "lossdegrade_mix", "genloss_mix", "reel_mix",
   "1eq_low_gain", "1eq_mid_gain", "1eq_high_gain", "1eq_tilt", "2eq_low_gain", "2eq_mid_gain", "2eq_high_gain", "2eq_tilt",
   "1cutoff", "2cutoff", "1hpf", "2hpf", "Width", "haas", "rspeed", "monobass_mix", "dimension_mix", "stchorus_mix", "vibe_mix",
-  "bitcrush_mix", "bitcrush_mod", "resonator_mix", "wavefold_mix", "ringmod_mix", "spiral_mix", "sub_mix", "ott_mix", "glitch_ratio", "glitch_mix",
+  "bitcrush_mix", "bitcrush_mod", "resonator_mix", "wavefold_mix", "ringmod_mix", "spiral_mix", "sub_mix", "super_mix", "ott_mix", "glitch_ratio", "glitch_mix",
   "lock_glitch", "lock_tape", "lock_shimmer", "lock_halo", "lock_delay", "lock_reverb"}
 local EQ_IDS = {"1eq_low_gain", "1eq_mid_gain", "1eq_high_gain", "1eq_tilt", "2eq_low_gain", "2eq_mid_gain", "2eq_high_gain", "2eq_tilt"}
 
@@ -127,6 +130,7 @@ local function chorus_on(c) return c.dimension_mix > 0 or c.stchorus_mix > 0 or 
 local function chorus_val(c) return max(c.dimension_mix, c.stchorus_mix, c.vibe_mix) end
 local function glitch_on(c) return c.glitch_ratio > 0 and c.glitch_mix > 0 end
 local function reverb_on(c) return c.reverb_mix > -40 end
+local function oct_on(c) return c.sub_mix > 0 or c.super_mix > 0 end
 local function on(id) return function(c) return c[id] > 0 end end
 local function val(id) return function(c) return c[id] end end
 
@@ -150,7 +154,7 @@ local SPECS = {
   {"W", show = on("wavefold_mix"), val = val("wavefold_mix")},
   {"M", show = on("ringmod_mix"), val = val("ringmod_mix")},
   {"V", show = function(c) return c.analogdrive_mix > 0 or c.fuzz_mix > 0 end, val = function(c) return max(c.analogdrive_mod == 2 and c.analogdrive_mix * dr_lfo(now_t) or c.analogdrive_mix, c.fuzz_mix) end},
-  {"U", show = on("sub_mix"), val = val("sub_mix")},
+  {"U", show = oct_on, val = function(c) return max(c.sub_mix, c.super_mix) end, glyph = function(c) return c.sub_mix <= 0 and "^" or c.super_mix <= 0 and "v" or "*" end},
   {"c", show = on("ott_mix"), val = val("ott_mix")},
   {"S", show = on("spiral_mix"), val = val("spiral_mix")},
   {"G", lock = "lock_glitch", show = glitch_on, val = val("glitch_ratio")},
@@ -182,7 +186,7 @@ local GROUPS = {
   {"tw_wavefold", on("wavefold_mix"), {wavefold_mix = 0}},
   {"tw_ringmod", on("ringmod_mix"), {ringmod_mix = 0}},
   {"tw_spiral", on("spiral_mix"), {spiral_mix = 0}},
-  {"tw_sub", on("sub_mix"), {sub_mix = 0}},
+  {"tw_sub", oct_on, {sub_mix = 0, super_mix = 0}},
   {"tw_ott", on("ott_mix"), {ott_mix = 0}},
   {"tw_glitch", glitch_on, {glitch_ratio = 0}}
 }
@@ -242,7 +246,7 @@ function font.draw_fx_status_bucketed(R_func)
           if s.fade then level = max(1, 1 + floor((level - 1) * max(0, min(1, _delay_duck_gain)))) end
           if s.gradient then level = column_gradient(level) end
         end
-        x = plot_text(collect, x, 0, s[1], level)
+        x = plot_text(collect, x, 0, s.glyph and s.glyph(fx) or s[1], level)
       end
     end
     _pc_n = _collect_n
