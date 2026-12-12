@@ -488,7 +488,7 @@ function hlp.outdated()
     print("twins: engine changed since norns started -- restart norns (SYSTEM > RESTART)")
 end
 
-local CFG = {ids = {"auto_update", "lfo_manual", "grain_limit", "rev_kind", "binaural", table.unpack(hlp.FX_LOCKS)}}
+local CFG = {ids = {"auto_update", "lfo_manual", "grain_limit", "rev_kind", "binaural"}}
 local function ser(v)
     if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
     local o = {"{"}
@@ -503,10 +503,6 @@ function CFG.init()
     t = ok and type(t) == "table" and t or {}
     if t.rev_kind == nil and t.rev_type then t.rev_kind = ({2, 1, 3})[t.rev_type] end
     for _, id in ipairs(CFG.ids) do if t[id] then params:set(id, t[id]) end end
-    if t.fx_lockall == 1 then
-        params:set("fx_lockall", 1, true)
-        hlp.fxprev = type(t.fx_prev) == "table" and t.fx_prev or nil
-    end
     CFG.t = t
 end
 function CFG.save()
@@ -516,8 +512,6 @@ function CFG.save()
         t[id] = params:get(id)
         if t[id] ~= CFG.t[id] then diff = true end
     end
-    t.fx_lockall, t.fx_prev = params:get("fx_lockall"), hlp.fxprev
-    if t.fx_lockall ~= CFG.t.fx_lockall then diff = true end
     if not diff then return end
     util.make_dir(_path.data .. "twins")
     local f = io.open(CFG.path, "w")
