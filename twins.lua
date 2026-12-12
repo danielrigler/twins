@@ -122,10 +122,12 @@ do
 end
 local function pset(id, v, silent) local o = _pobj(id) if o then o:set(v, silent) end end
 local function rev_route()
-    local db, sys = params:get("reverb_mix"), params:get("rev_type") == 2
-    local on = db > -40
+    local db, ty = params:get("reverb_mix"), params:get("rev_kind")
+    local sys, on, b = ty == 1, db > -40, ty == 3 and 1 or 0
     local w = (on and not sys) and 10 ^ (db / 20) or 0
-    if (sys or not on) and params.lookup.rev_freeze and params:get("rev_freeze") == 1 then params:set("rev_freeze", 0) end
+    if (sys or not on or hlp.rev_t ~= ty) and params.lookup.rev_freeze and params:get("rev_freeze") == 1 then params:set("rev_freeze", 0) end
+    hlp.rev_t = ty
+    if hlp.rev_b ~= b then hlp.rev_b = b engine.rev_bib(b) end
     if hlp.rev_w ~= w then hlp.rev_w = w engine.rev_mix(w) end
     if not (sys and on) then params:set("reverb", 1) return end
     params:set("reverb", 2)
@@ -133,8 +135,10 @@ local function rev_route()
 end
 hlp.REV_PLATE = {"rev_freeze", "rev_decay", "rev_damp", "rev_pre", "rev_mdepth", "rev_mrate", "rev_series", "delay_series"}
 function hlp.rev_vis()
-    local pl = params:get("rev_type") == 1
+    local ty = params:get("rev_kind")
+    local pl = ty ~= 1
     for _, id in ipairs(hlp.REV_PLATE) do if pl then params:show(id) else params:hide(id) end end
+    if ty == 3 then params:show("rev_shim") else params:hide("rev_shim") end
     for _, id in ipairs(hlp.rev_sys or {}) do if pl then params:hide(id) else params:show(id) end end
     if _menu and type(_menu.rebuild_params) == "function" then _menu.rebuild_params() end
 end
@@ -484,7 +488,7 @@ function hlp.outdated()
     print("twins: engine changed since norns started -- restart norns (SYSTEM > RESTART)")
 end
 
-local CFG = {ids = {"auto_update", "lfo_manual", "grain_limit", "rev_type", "binaural", table.unpack(hlp.FX_LOCKS)}}
+local CFG = {ids = {"auto_update", "lfo_manual", "grain_limit", "rev_kind", "binaural", table.unpack(hlp.FX_LOCKS)}}
 local function ser(v)
     if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
     local o = {"{"}
@@ -497,6 +501,7 @@ function CFG.init()
     local f = loadfile(CFG.path, "t", {})
     local ok, t = pcall(f or error)
     t = ok and type(t) == "table" and t or {}
+    if t.rev_kind == nil and t.rev_type then t.rev_kind = ({2, 1, 3})[t.rev_type] end
     for _, id in ipairs(CFG.ids) do if t[id] then params:set(id, t[id]) end end
     if t.fx_lockall == 1 then
         params:set("fx_lockall", 1, true)
@@ -516,7 +521,7 @@ function CFG.save()
     if not diff then return end
     util.make_dir(_path.data .. "twins")
     local f = io.open(CFG.path, "w")
-    if f then f:write("return " .. ser(t)) f:close() end
+    if f then f:write("return " .. ser(t)) f:close() CFG.t = t end
 end
 
 local function setup_ui_metro()
@@ -770,8 +775,9 @@ end
 
 local function setup_params()
     for _, p in ipairs(params.params) do if p.id then ctx.sys[p.id] = true end end
-    for _, id in ipairs({"arp_steps", "arp_mode", "arp_twin", "arp_octaves", "midi_device", "midi_channel", "delay_series", "rev_freeze", "auto_update", "lfo_manual", "grain_limit", "rev_type", "binaural", "fx_lockall", table.unpack(hlp.FX_LOCKS)}) do ctx.sys[id] = true end
+    for _, id in ipairs({"arp_steps", "arp_mode", "arp_twin", "arp_octaves", "midi_device", "midi_channel", "delay_series", "rev_freeze", "auto_update", "lfo_manual", "grain_limit", "binaural", "fx_lockall", table.unpack(hlp.FX_LOCKS)}) do ctx.sys[id] = true end
     presets.exclude(ctx.sys)
+    ctx.sys.rev_kind = true
     local LIVE = _path.tape .. "live!"
     params:add_separator("Input")
     for i = 1, 2 do
@@ -879,15 +885,16 @@ local function setup_params()
         {"rv_hfdamp",   "rev_hf_damping",   "Damping"}}
     local rev_present = {}
     for _, p in ipairs(rev_proxies) do if params.lookup[p[2]] then rev_present[#rev_present + 1] = p end end
-    params:add_group("tw_reverb", "R3VERB", 11 + #rev_present)
-    params:add_option("rev_type", "Type", {"plate", "system"}, 1) params:set_action("rev_type", function() rev_route() hlp.rev_vis() end)
+    params:add_group("tw_reverb", "R3VERB", 12 + #rev_present)
+    params:add_option("rev_kind", "Type", {"system", "dattorro", "bib"}, 2) params:set_action("rev_kind", function() rev_route() hlp.rev_vis() CFG.save() end)
     params:add_taper("reverb_mix", "Mix", -40, 18, -40, 0, "dB") params:set_action("reverb_mix", rev_route)
-    params:add_binary("rev_freeze", "Freeze", "toggle", 0) params:set_action("rev_freeze", function(v) if v == 1 and (params:get("reverb_mix") <= -40 or params:get("rev_type") == 2) then params:set("rev_freeze", 0) return end engine.rev_freeze(v) end)
+    params:add_binary("rev_freeze", "Freeze", "toggle", 0) params:set_action("rev_freeze", function(v) if v == 1 and (params:get("reverb_mix") <= -40 or params:get("rev_kind") == 1) then params:set("rev_freeze", 0) return end engine.rev_freeze(v) end)
     params:add_control("rev_decay", "Decay", controlspec.new(0.3, 60, "exp", 0, 4, "s")) params:set_action("rev_decay", function(v) engine.rev_decay(10 ^ (-0.468 / v)) end)
     params:add_control("rev_damp", "Damping", controlspec.new(0, 100, "lin", 1, 40, "%")) params:set_action("rev_damp", function(v) engine.rev_damp(math.exp(-2.356194 * (1 / 30) ^ (v * 0.01))) end)
     params:add_control("rev_pre", "Pre Delay", controlspec.new(0, 250, "lin", 1, 20, "ms")) params:set_action("rev_pre", function(v) engine.rev_pre(v * 0.001) end)
     params:add_control("rev_mdepth", "Mod Depth", controlspec.new(0, 100, "lin", 1, 30, "%")) params:set_action("rev_mdepth", function(v) engine.rev_mdepth(v * 0.01) end)
     params:add_control("rev_mrate", "Mod Rate", controlspec.new(0.05, 5, "exp", 0, 0.5, "Hz")) params:set_action("rev_mrate", function(v) engine.rev_mrate(v) end)
+    params:add_control("rev_shim", "Shimmer", controlspec.new(0, 100, "lin", 1, 50, "%")) params:set_action("rev_shim", function(v) engine.rev_shim(v * 0.01) end)
     hlp.rev_sys = {}
     for _, p in ipairs(rev_present) do
         local proxy_id, sys_id, name = p[1], p[2], p[3]

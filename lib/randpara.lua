@@ -35,6 +35,7 @@ local PARAM_SPECS = {
   ["rev_damp"]            = {30,  {0,100},   "reverb", "reverb_mix", -40},
   ["rev_mdepth"]          = {40,  {0,100},   "reverb", "reverb_mix", -40},
   ["rev_mrate"]           = {1,   {0.05,3},  "reverb", "reverb_mix", -40},
+  ["rev_shim"]            = {50,  {0,100},   "reverb", "reverb_mix", -40},
   ["wobble_amp"]          = {100, {0,100},   "tape", "wobble_mix"},
   ["wobble_rpm"]          = {90,  {30,90},   "tape", "wobble_mix"},
   ["flutter_amp"]         = {100, {0,100},   "tape", "wobble_mix"},
@@ -443,8 +444,9 @@ local function pitch_scale_allowed()
   return true
 end
 
-local function rev_sys() return params:get("rev_type") == 2 end
-local function rev_plate() return params:get("rev_type") ~= 2 end
+local function rev_sys() return params:get("rev_kind") == 1 end
+local function rev_plate() return params:get("rev_kind") ~= 1 end
+local function rev_bib() return params:get("rev_kind") == 3 end
 
 local param_configs = {
   dverb = { lock_param = "lock_reverb", params = {
@@ -458,6 +460,7 @@ local param_configs = {
     {name="rev_pre",        prob=0.5,  default=20,   random=function() return random(0,80)          end, direct_set=true, condition=rev_plate},
     {name="rev_mdepth",     prob=0.3,  default=30,   random=function() return random(10,70)         end, condition=rev_plate},
     {name="rev_mrate",      prob=0.3,  default=0.5,  random=function() return random_float(0.2,1.5) end, condition=rev_plate},
+    {name="rev_shim",       prob=0.5,  default=50,   random=function() return random(0,70)          end, condition=rev_bib},
   }},
   shimmer = { lock_param = "lock_shimmer", params = {
     {name="shimmer_oct1", prob=0.15, default=4,     random=function() return random(3,5)          end, direct_set=true},

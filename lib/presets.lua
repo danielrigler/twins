@@ -235,7 +235,7 @@ end
 local function apply_params_ordered(p)
     local buckets = {{}, {}, {}, {}}
     local merged = {}
-    for id, def_val in pairs(presets.default_params) do merged[id] = def_val end
+    for id, def_val in pairs(presets.default_params) do if id ~= "rev_kind" then merged[id] = def_val end end
     for id, val in pairs(p) do merged[id] = val end
     for id, value in pairs(merged) do
         local pidx = params.lookup[id]

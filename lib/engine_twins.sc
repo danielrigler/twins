@@ -1,6 +1,6 @@
 Engine_twins : CroneEngine {
 
-var analogDriveEffect, dimensionEffect, haasEffect, bitcrushEffect, resonatorEffect, wavefoldEffect, ringmodEffect, delayEffect, shimmerEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, sineEffect, wobbleEffect, lossdegradeEffect, rotateEffect, glitchEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, superEffect, octTap, octBus, octMix, fxLive, spiralEffect, haloEffect, prismEffect, levelEffect, spiralBuffer, <silentBuffer, <buffersL, <buffersR, wobbleBuffer, glitchBuffer, <voices, bufSine, pg, <liveInputBuffersL, <liveInputBuffersR, <liveInputRecorders, <liveRecPosBuses, o, o_rec, o_voice_peak, o_delayduck, liveBufferAllocGeneration = 0, grainEnvs, pitchScaleBuffers, pitchScaleLengths, nornsAddr, voicesUsingLiveBuffer, currentSpeed, currentJitter, currentSize, currentDensity, currentDensityModAmt, currentPitch, currentPan, currentSpread, currentVolume, currentGranularGain, currentCutoff, currentHpf, currentlpf_gain, currentSubharmonics1, currentSubharmonics2, currentSubharmonics3, currentOvertones1, currentOvertones2, currentPitchMode, currentDirectionMod, currentSizeVariation, currentSmoothbass, currentLowGain, currentMidGain, currentHighGain, currentTiltGain, currentProbability, liveBufferMix = 1.0, currentPitchRandomProb, currentPitchRandomScale, currentRatchetingProb, currentPitchLag, currentGlitchRatio = 0.0, currentGlitchMix = 0.0, currentKeyHold, currentKeyGate, currentAdA, currentAdD, currentVelAmp, currentAmpRandomize, voiceBuses, filterSynths, filterRouters, eqSynths, tiltSynths, dryGroup, drySynths, voiceAmpBuses, voiceRunning, voiceIsStereo, bounceTracks, vibeEffect, normOnLoad = 0, loadGen, loadPath, loadBusy, filePeak, rateScale, filterOn, filterTok, meterBuses, lastPos, seekPos, dryOn, inMono, currentEnvSelect, fxTok, limiterEffect, reverbEffect, delayWetBus, binSynths, binOn = 0, reportRate = 30, grainBudget = 128;
+var analogDriveEffect, dimensionEffect, haasEffect, bitcrushEffect, resonatorEffect, wavefoldEffect, ringmodEffect, delayEffect, shimmerEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, sineEffect, wobbleEffect, lossdegradeEffect, rotateEffect, glitchEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, superEffect, octTap, octBus, octMix, fxLive, spiralEffect, haloEffect, prismEffect, levelEffect, spiralBuffer, <silentBuffer, <buffersL, <buffersR, wobbleBuffer, glitchBuffer, <voices, bufSine, pg, <liveInputBuffersL, <liveInputBuffersR, <liveInputRecorders, <liveRecPosBuses, o, o_rec, o_voice_peak, o_delayduck, liveBufferAllocGeneration = 0, grainEnvs, pitchScaleBuffers, pitchScaleLengths, nornsAddr, voicesUsingLiveBuffer, currentSpeed, currentJitter, currentSize, currentDensity, currentDensityModAmt, currentPitch, currentPan, currentSpread, currentVolume, currentGranularGain, currentCutoff, currentHpf, currentlpf_gain, currentSubharmonics1, currentSubharmonics2, currentSubharmonics3, currentOvertones1, currentOvertones2, currentPitchMode, currentDirectionMod, currentSizeVariation, currentSmoothbass, currentLowGain, currentMidGain, currentHighGain, currentTiltGain, currentProbability, liveBufferMix = 1.0, currentPitchRandomProb, currentPitchRandomScale, currentRatchetingProb, currentPitchLag, currentGlitchRatio = 0.0, currentGlitchMix = 0.0, currentKeyHold, currentKeyGate, currentAdA, currentAdD, currentVelAmp, currentAmpRandomize, voiceBuses, filterSynths, filterRouters, eqSynths, tiltSynths, dryGroup, drySynths, voiceAmpBuses, voiceRunning, voiceIsStereo, bounceTracks, vibeEffect, normOnLoad = 0, loadGen, loadPath, loadBusy, filePeak, rateScale, filterOn, filterTok, meterBuses, lastPos, seekPos, dryOn, inMono, currentEnvSelect, fxTok, limiterEffect, reverbEffect, bibEffect, revMix = 0, revBib = false, delayWetBus, binSynths, binOn = 0, reportRate = 30, grainBudget = 128;
 
 classvar pitchScales, srcHash = 0;
 *initClass {pitchScales = [[7, 12], [7, 12, 19, 24], [12], [12, 24], [1,2,3,4,5,6,7,8,9,10,11], [2,4,5,7,9,11], [2,3,5,7,8,10], [2,4,7,9], [2,4,6,8,10]]; srcHash = { File.use(this.filenameSymbol.asString, "r", { arg f; f.readAllString }).hash }.try({ 0 });}
@@ -64,6 +64,13 @@ fxRun { arg syn, on, tail = 0;
         if(tail <= 0, { ^syn.run(false) });
         syn.set(\flush, 1);
         fork { tail.wait; if(fxTok[syn] == t, { syn.run(false) }) };
+}
+
+revRun {
+        var on = if(revBib, { bibEffect }, { reverbEffect }), off = if(revBib, { reverbEffect }, { bibEffect });
+        context.server.sendMsg(15, on.nodeID, \mix, revMix);
+        this.fxRun(on, revMix > 0, 1.5);
+        if(fxLive[off] == true, { this.fxRun(off, false, 1.5) });
 }
 
 octSet { arg k, v;
@@ -411,6 +418,32 @@ alloc {
                 ReplaceOut.ar(bus, x + ([wl, wr] * (Lag.kr(mix, 0.05) * 0.71 * (1 - decay.squared.squared).sqrt)));
             }));
 
+            keep.(SynthDef(\twbib, {
+                arg bus, dbus, mix = 0, ser = 0.25, decay = 0.9, damp = 0.3, pre = 0.02, mdepth = 0.3, mrate = 0.5, shim = 0.5, flush = 0, frz = 0;
+                var x = In.ar(bus, 2), r = 24000.reciprocal, cd = ControlDur.ir, kill = 1 - flush, fz = Lag.kr(frz, 0.1), nfz = 1 - fz;
+                var g = (decay ** 1.2372 * 1.0493).min(1), gd = (1 - g) * fz + g, g3 = (1 - (g * 0.954)) * fz + (g * 0.954), dm = damp ** 0.738 * nfz;
+                var ap = { arg s, t; AllpassN.ar(s, t * r, t * r, t * r * -9.96578) };
+                var apw = { arg s, t, m; var dt = (t * r) - m; AllpassL.ar(s, t * r, dt, dt * -9.96578) };
+                var m = (SinOsc.kr(mrate * [0.33514, 0.33514, 1.04914, 1.04914], [0.5pi, 0, 0.5pi, 0]) + 1) * Lag.kr((mdepth * 0.0022222 / mrate.max(0.05)).min(0.012), 0.5);
+                var saw = LFSaw.kr(5.859375, [0, -1]), e = cd * 11.71875, sd = (TRand.kr(0.0853542, 0.1706462, saw < (e * 0.5 - 1)) - cd - (saw * 0.0853333)).max(0);
+                var sw = (1 - e - saw.abs).max(0) * ((shim.squared * 3.125 / ((1 - g).max(0) ** 0.25 * -4 + 5)).min(0.85) * nfz / (1 - e - e));
+                var i = LPF.ar(DelayN.ar(x - (In.ar(dbus, 2) * (1 - Lag.kr(ser, 0.05))), 0.25, pre), 10500) * (kill * nfz * 0.125);
+                var il = i[0], ir = i[1], wp = LocalIn.ar(2), t, fb, a1, a2, a3, a4, b1, b2, b3, w;
+                t = ap.(ap.(ap.(ap.(il + ir, 142) + il - ir, 107), 379), 277);
+                b1 = ap.(OnePole.ar(DelayN.ar(wp[1], 2108 * r, 2108 * r - cd), dm) + (ir * 0.5), 2656);
+                b2 = DelayL.ar(b1, 1581 * r, 1581 * r - cd - m[3]);
+                fb = LeakDC.ar(b2 * g3, fz * 0.0315 + 0.968);
+                fb = fb * (Amplitude.ar(fb, 0.018, 8).max(0.25).reciprocal * 0.25);
+                a1 = apw.(t + fb, 672, m[0]);
+                a2 = ap.(a1, 95);
+                a3 = ap.(OnePole.ar(DelayN.ar(wp[0], 2226 * r, 2226 * r - cd), dm) * gd + (il * 0.5), 1800);
+                a4 = DelayL.ar(a3, 1860 * r, 1860 * r - m[2]);
+                b3 = apw.(a4 * gd + t, 908, m[1]);
+                w = [a2 + (DelayL.ar(wp[0], 0.26, sd) * sw).sum, b3 + (DelayL.ar(wp[1], 0.26, sd) * sw).sum].clip2(1.41421);
+                LocalOut.ar(w * (w.squared * -0.1666667 + 1) * kill);
+                ReplaceOut.ar(bus, x + ([a1 + a3 + b2, a2 + a4 + b1] * (Lag.kr(mix, 0.05) * 3.9 * (1 - (g.squared.squared * 0.85)).sqrt)));
+            }));
+
             keep.(SynthDef(\twshimmer, {
                 arg bus, mix = 0.0, lowpass1 = 13000, hipass1 = 1400, pitchv1 = 0.02, fb1 = 0.0, fbDelay1 = 0.15, shimmer_oct1 = 2, mod_mix = 0, flush = 0;
                 var input = In.ar(bus, 2);
@@ -721,13 +754,15 @@ alloc {
         haloEffect = fxs.(\twhalo, \wbus, delayWetBus.index);
         delayEffect = fxs.(\twdelay, \wbus, delayWetBus.index);
         reverbEffect = fxs.(\twplate, \dbus, delayWetBus.index);
+        bibEffect = fxs.(\twbib, \dbus, delayWetBus.index);
         widthEffect = fxs.(\twwidth);
         monobassEffect = fxs.(\twmonobass);
 
         [
             [delayEffect, \delay, \delay, \fb_amt, \fb_amt, \dhpf, \dhpf, \lpf, \lpf, \w_rate, \w_rate, \stereo, \stereo, \delay_duck, \duck_amt, \d_ratio, \ratio],
-            [reverbEffect, \rev_series, \ser, \rev_decay, \decay, \rev_damp, \damp, \rev_pre, \pre, \rev_mdepth, \mdepth, \rev_mrate, \mrate, \rev_freeze, \frz],
+            [[reverbEffect, bibEffect], \rev_series, \ser, \rev_decay, \decay, \rev_damp, \damp, \rev_pre, \pre, \rev_mdepth, \mdepth, \rev_mrate, \mrate, \rev_freeze, \frz],
             [haloEffect, \halo_time, \time, \halo_fb, \fb, \halo_depth, \depth, \halo_rate, \rate, \halo_sat, \sat, \halo_tone, \tone, \halo_lowcut, \lowcut],
+            [bibEffect, \rev_shim, \shim],
             [prismEffect, \prism_tone, \tone, \prism_ring, \ring],
             [shimmerEffect, \shimmer_mod1, \mod_mix, \shimmer_oct1, \shimmer_oct1, \lowpass1, \lowpass1, \hipass1, \hipass1, \pitchv1, \pitchv1, \fb1, \fb1, \fbDelay1, \fbDelay1],
             [analogDriveEffect, \analogdrive_drive, \drive, \analogdrive_tone, \tone, \analogdrive_mode, \mode, \analogdrive_mod, \mod_mix],
@@ -741,10 +776,12 @@ alloc {
             [spiralEffect, \spiral_bpm, \bpm, \spiral_div, \div, \spiral_feedback, \feedback, \spiral_rise, \rise, \spiral_glide, \glide, \spiral_span, \span, \spiral_tone, \tone],
             [fuzzEffect, \fuzz_octave, \octave, \fuzz_gain, \gain, \fuzz_tone, \tone],
             [vibeEffect, \vibe_drift, \drift]
-        ].do({ arg row; var id = row[0].nodeID; row.drop(1).pairsDo({ arg cmd, key; this.addCommand(cmd, "f", { arg msg; context.server.sendMsg(15, id, key, msg[1]) }) }) });
+        ].do({ arg row; var ids = row[0].asArray.collect({ arg x; x.nodeID }); row.drop(1).pairsDo({ arg cmd, key; this.addCommand(cmd, "f", { arg msg; ids.do({ arg id; context.server.sendMsg(15, id, key, msg[1]) }) }) }) });
+        this.addCommand(\rev_mix, "f", { arg msg; revMix = msg[1]; this.revRun });
+        this.addCommand(\rev_bib, "i", { arg msg; revBib = msg[1] > 0; this.revRun });
 
         [
-            [\mix, delayEffect, \mix, 5.1], [\rev_mix, reverbEffect, \mix, 1.5], [\halo_mix, haloEffect, \mix, 2.1], [\prism_mix, prismEffect, \mix, 4.1],
+            [\mix, delayEffect, \mix, 5.1], [\halo_mix, haloEffect, \mix, 2.1], [\prism_mix, prismEffect, \mix, 4.1],
             [\shimmer_mix1, shimmerEffect, \mix, 1.6], [\analogdrive_mix, analogDriveEffect, \mix, 0.06], [\bitcrush_mix, bitcrushEffect, \mix, 0.06],
             [\tape_mix, tapeEffect, \mix, 0.06], [\sine_drive_wet, sineEffect, \sine_drive_wet, 0.06], [\wobble_mix, wobbleEffect, \mix, 0.3],
             [\chew_depth, chewEffect, \chew_depth, 0.06], [\lossdegrade_mix, lossdegradeEffect, \mix, 0.06], [\resonator_mix, resonatorEffect, \mix, 5.1],
@@ -860,6 +897,6 @@ free {
         [voices, drySynths, filterSynths, eqSynths, tiltSynths, binSynths, filterRouters, liveInputRecorders].do({ arg col; col.do({ arg x; if(x.notNil, { x.free }); }); });
         2.do({ arg i; this.cancelLoad(i); this.freePair(buffersL[i], buffersR[i]); });
         [liveInputBuffersL, liveInputBuffersR, liveRecPosBuses, pitchScaleBuffers, grainEnvs, voiceBuses, voiceAmpBuses, meterBuses].do({ arg col; col.do({ arg b; if(b.notNil, { b.free }); }); });
-        [o, o_rec, o_voice_peak, o_delayduck, limiterEffect, reverbEffect, haloEffect, prismEffect, levelEffect, delayWetBus, vibeEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, superEffect, octTap, octBus, spiralEffect, spiralBuffer, wobbleBuffer, glitchBuffer, silentBuffer, bufSine, bitcrushEffect, shimmerEffect, analogDriveEffect, resonatorEffect, wavefoldEffect, ringmodEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, lossdegradeEffect, sineEffect, wobbleEffect, glitchEffect, delayEffect, rotateEffect, haasEffect, dimensionEffect, dryGroup, pg].do({ arg x; if(x.notNil, { x.free }); });
+        [o, o_rec, o_voice_peak, o_delayduck, limiterEffect, reverbEffect, bibEffect, haloEffect, prismEffect, levelEffect, delayWetBus, vibeEffect, stChorusEffect, reelEffect, ottEffect, genlossEffect, fuzzEffect, subEffect, superEffect, octTap, octBus, spiralEffect, spiralBuffer, wobbleBuffer, glitchBuffer, silentBuffer, bufSine, bitcrushEffect, shimmerEffect, analogDriveEffect, resonatorEffect, wavefoldEffect, ringmodEffect, tapeEffect, chewEffect, widthEffect, monobassEffect, lossdegradeEffect, sineEffect, wobbleEffect, glitchEffect, delayEffect, rotateEffect, haasEffect, dimensionEffect, dryGroup, pg].do({ arg x; if(x.notNil, { x.free }); });
     }
 }
