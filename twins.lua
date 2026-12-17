@@ -123,22 +123,25 @@ end
 local function pset(id, v, silent) local o = _pobj(id) if o then o:set(v, silent) end end
 local function rev_route()
     local db, ty = params:get("reverb_mix"), params:get("rev_kind")
-    local sys, on, b = ty == 1, db > -40, ty == 3 and 1 or 0
+    local sys, on, b = ty == 1, db > -40, max(ty - 2, 0)
     local w = (on and not sys) and 10 ^ (db / 20) or 0
     if (sys or not on or hlp.rev_t ~= ty) and params.lookup.rev_freeze and params:get("rev_freeze") == 1 then params:set("rev_freeze", 0) end
     hlp.rev_t = ty
-    if hlp.rev_b ~= b then hlp.rev_b = b engine.rev_bib(b) end
+    if hlp.rev_b ~= b then hlp.rev_b = b engine.rev_sel(b) end
     if hlp.rev_w ~= w then hlp.rev_w = w engine.rev_mix(w) end
     if not (sys and on) then params:set("reverb", 1) return end
     params:set("reverb", 2)
     params:set("rev_eng_input", db)
 end
-hlp.REV_PLATE = {"rev_freeze", "rev_decay", "rev_damp", "rev_pre", "rev_mdepth", "rev_mrate", "rev_series", "delay_series"}
+hlp.REV_PLATE = {"rev_freeze", "rev_decay", "rev_pre", "rev_series", "delay_series"}
+hlp.REV_MOD = {"rev_damp", "rev_mdepth", "rev_mrate"}
 function hlp.rev_vis()
     local ty = params:get("rev_kind")
     local pl = ty ~= 1
     for _, id in ipairs(hlp.REV_PLATE) do if pl then params:show(id) else params:hide(id) end end
+    for _, id in ipairs(hlp.REV_MOD) do if ty == 2 or ty == 3 then params:show(id) else params:hide(id) end end
     if ty == 3 then params:show("rev_shim") else params:hide("rev_shim") end
+    if ty == 4 then params:show("rev_pos") else params:hide("rev_pos") end
     for _, id in ipairs(hlp.rev_sys or {}) do if pl then params:hide(id) else params:show(id) end end
     if _menu and type(_menu.rebuild_params) == "function" then _menu.rebuild_params() end
 end
@@ -879,8 +882,8 @@ local function setup_params()
         {"rv_hfdamp",   "rev_hf_damping",   "Damping"}}
     local rev_present = {}
     for _, p in ipairs(rev_proxies) do if params.lookup[p[2]] then rev_present[#rev_present + 1] = p end end
-    params:add_group("tw_reverb", "R3VERB", 12 + #rev_present)
-    params:add_option("rev_kind", "Type", {"system", "dattorro", "bib"}, 2) params:set_action("rev_kind", function() rev_route() hlp.rev_vis() CFG.save() end)
+    params:add_group("tw_reverb", "R3VERB", 13 + #rev_present)
+    params:add_option("rev_kind", "Type", {"system", "dattorro", "bib", "cybercity"}, 2) params:set_action("rev_kind", function() rev_route() hlp.rev_vis() CFG.save() end)
     params:add_taper("reverb_mix", "Mix", -40, 18, -40, 0, "dB") params:set_action("reverb_mix", rev_route)
     params:add_binary("rev_freeze", "Freeze", "toggle", 0) params:set_action("rev_freeze", function(v) if v == 1 and (params:get("reverb_mix") <= -40 or params:get("rev_kind") == 1) then params:set("rev_freeze", 0) return end engine.rev_freeze(v) end)
     params:add_control("rev_decay", "Decay", controlspec.new(0.3, 60, "exp", 0, 4, "s")) params:set_action("rev_decay", function(v) engine.rev_decay(10 ^ (-0.468 / v)) end)
@@ -889,6 +892,7 @@ local function setup_params()
     params:add_control("rev_mdepth", "Mod Depth", controlspec.new(0, 100, "lin", 1, 30, "%")) params:set_action("rev_mdepth", function(v) engine.rev_mdepth(v * 0.01) end)
     params:add_control("rev_mrate", "Mod Rate", controlspec.new(0.05, 5, "exp", 0, 0.5, "Hz")) params:set_action("rev_mrate", function(v) engine.rev_mrate(v) end)
     params:add_control("rev_shim", "Shimmer", controlspec.new(0, 100, "lin", 1, 50, "%")) params:set_action("rev_shim", function(v) engine.rev_shim(v * 0.01) end)
+    params:add_control("rev_pos", "Position", controlspec.new(0, 100, "lin", 1, 100, "%")) params:set_action("rev_pos", function(v) engine.rev_pos(v * 0.01) end)
     hlp.rev_sys = {}
     for _, p in ipairs(rev_present) do
         local proxy_id, sys_id, name = p[1], p[2], p[3]

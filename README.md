@@ -49,5 +49,5 @@ Requires norns or norns shield, pi4 based recommended. If you hear crackles, tur
 
 - twins by @dddstudio
 - inspired by Twine by @cfd90
-- dattorro reverb adapted from [fx_dverb](https://github.com/sonocircuit/fx_dverb) by @sonocircuit, bib reverb adapted from [bib](https://plinkysynth.com/docs/bib-manual) by Alex Evans and Ray Yokell
+- dattorro reverb adapted from [fx_dverb](https://github.com/sonocircuit/fx_dverb) by @sonocircuit, bib reverb adapted from [bib](https://plinkysynth.com/docs/bib-manual) by Alex Evans and Ray Yokell, cybercity reverb adapted from [kCyberCity](https://github.com/airwindows/airwindows/tree/master/plugins/LinuxVST/src/kCyberCity) by Airwindows (MIT)
 - tape libraries from [PortedPlugins](https://github.com/schollz/portedplugins) by @infinitedigits
