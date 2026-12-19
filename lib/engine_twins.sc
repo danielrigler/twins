@@ -860,12 +860,12 @@ alloc {
 
         this.addCommand("read", "is", { arg msg; var voice = msg[1] - 1; this.readBuf(voice, msg[2]); });
         this.addCommand("norm_load", "i", { arg msg; normOnLoad = msg[1]; 2.do({ arg i; var g; if(voicesUsingLiveBuffer[i].not, { g = this.normGain(i); voices[i].set(\norm, g); drySynths[i].set(\norm, g); }); }); });
-        this.addCommand("seek", "if", { arg msg; var voice = msg[1] - 1; seekPos[voice] = msg[2]; lastPos[voice] = msg[2]; voices[voice].set(\pos, msg[2], \t_reset_pos, 1); drySynths[voice].set(\pos, msg[2], \t_reset_pos, 1); });
+        this.addCommand("seek", "if", { arg msg; var voice = msg[1] - 1, v = msg[2]; seekPos[voice] = v; lastPos[voice] = v; context.server.sendBundle(nil, [15, voices[voice].nodeID, \pos, v, \t_reset_pos, 1], [15, drySynths[voice].nodeID, \pos, v, \t_reset_pos, 1]); });
         this.addCommand("reseek", "i", { arg msg; var voice = msg[1] - 1; if(voices[voice].notNil, { voices[voice].set(\t_reset_pos, 1); }); if(drySynths[voice].notNil, { drySynths[voice].set(\t_reset_pos, 1); }); });
-        this.addCommand("speed", "if", { arg msg; var voice = msg[1] - 1; currentSpeed[voice] = msg[2]; voices[voice].set(\speed, msg[2]); drySynths[voice].set(\speed, msg[2]); });
+        this.addCommand("speed", "if", { arg msg; var voice = msg[1] - 1, v = msg[2]; currentSpeed[voice] = v; context.server.sendBundle(nil, [15, voices[voice].nodeID, \speed, v], [15, drySynths[voice].nodeID, \speed, v]); });
         this.addCommand("jitter", "if", { arg msg; var voice = msg[1] - 1; currentJitter[voice] = msg[2]; voices[voice].set(\jitter, msg[2] / 2); });
-        this.addCommand("pan", "if", { arg msg; var voice = msg[1] - 1; currentPan[voice] = msg[2]; voices[voice].set(\pan, msg[2]); drySynths[voice].set(\pan, msg[2]); binSynths[voice].set(\pan, msg[2]); });
-        this.addCommand("spread", "if", { arg msg; var voice = msg[1] - 1; currentSpread[voice] = msg[2]; voices[voice].set(\spread, msg[2]); binSynths[voice].set(\spread, msg[2]); });
+        this.addCommand("pan", "if", { arg msg; var voice = msg[1] - 1, v = msg[2]; currentPan[voice] = v; context.server.sendBundle(nil, [15, voices[voice].nodeID, \pan, v], [15, drySynths[voice].nodeID, \pan, v], [15, binSynths[voice].nodeID, \pan, v]); });
+        this.addCommand("spread", "if", { arg msg; var voice = msg[1] - 1, v = msg[2]; currentSpread[voice] = v; context.server.sendBundle(nil, [15, voices[voice].nodeID, \spread, v], [15, binSynths[voice].nodeID, \spread, v]); });
         this.addCommand("binaural", "i", { arg msg; binOn = msg[1]; 2.do({ arg i; binSynths[i].set(\on, binOn); this.fxRun(binSynths[i], binOn > 0, 0.08); voices[i].set(\bin, binOn); drySynths[i].set(\bin, binOn) }) });
         this.addCommand("volume", "if", { arg msg; var voice = msg[1] - 1; currentVolume[voice] = msg[2]; voices[voice].set(\gain, msg[2]); if(bounceTracks.notNil, { var t = bounceTracks[voice]; t[0].set(t[1], msg[2].max(1e-4).reciprocal); }); });
 
@@ -894,7 +894,7 @@ alloc {
         o = OSCFunc({ |msg| lastPos[msg[3].asInteger] = msg[4]; nornsAddr.sendMsg("/twins/voice_state", msg[3].asInteger, msg[4], msg[5], msg[6], msg[7], msg[8], msg[9], msg[10], msg[11], msg[12]); }, '/voice_state', context.server.addr);
         o_rec = OSCFunc({ |msg| nornsAddr.sendMsg("/twins/rec_pos", msg[3].asInteger, msg[4], msg[5]); }, '/rec_pos', context.server.addr);
         o_voice_peak = OSCFunc({ |msg| nornsAddr.sendMsg("/twins/voice_peak", msg[3].asInteger, msg[4], msg[5]); }, '/voice_peak', context.server.addr);
-        o_delayduck = OSCFunc({ |msg| nornsAddr.sendMsg("/twins/delay_duck", msg[3]); }, '/delay_duck', context.server.addr);
+        o_delayduck = { var last; OSCFunc({ |msg| if(msg[3] != last, { last = msg[3]; nornsAddr.sendMsg("/twins/delay_duck", last) }) }, '/delay_duck', context.server.addr) }.value;
     }
 
 updateFilterRun { arg voice;

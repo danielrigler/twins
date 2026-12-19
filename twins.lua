@@ -1843,49 +1843,36 @@ local FORMAT = {
   size = function(value) return value > 999 and string.format("%.2f s", value / 1000) or string.format("%.0f ms", value) end}
 local R, P, T, RV, clear_ops, flush
 do
-  local buckets, drawn = {}, {}
-  for l = 1, 15 do
-    buckets[l] = {rx={}, ry={}, rw={}, rh={}, px={}, py={}, tx={}, ty={}, ts={}, ta={}, r_len=0, p_len=0, t_len=0}
-    drawn[l] = {rx={}, ry={}, rw={}, rh={}, px={}, py={}, tx={}, ty={}, ts={}, ta={}, r_len=-1, p_len=0, t_len=0}
-  end
+  local rb, rn, tb, tn, drb, drn, dtb, dtn = {}, {}, {}, {}, {}, {}, {}, {}
+  for l = 1, 15 do rb[l], rn[l], tb[l], tn[l], drb[l], drn[l], dtb[l], dtn[l] = {}, 0, {}, 0, {}, -1, {}, 0 end
   local function same_ops()
     for l = 1, 15 do
-      local a, b = buckets[l], drawn[l]
-      local rn, pn, tn = a.r_len, a.p_len, a.t_len
-      if rn ~= b.r_len or pn ~= b.p_len or tn ~= b.t_len then return false end
-      if rn > 0 then local ax, ay, aw, ah, bx, by, bw, bh = a.rx, a.ry, a.rw, a.rh, b.rx, b.ry, b.rw, b.rh for i = 1, rn do if ax[i] ~= bx[i] or ay[i] ~= by[i] or aw[i] ~= bw[i] or ah[i] ~= bh[i] then return false end end end
-      if pn > 0 then local ax, ay, bx, by = a.px, a.py, b.px, b.py for i = 1, pn do if ax[i] ~= bx[i] or ay[i] ~= by[i] then return false end end end
-      if tn > 0 then local ax, ay, as, aa, bx, by, bs, ba = a.tx, a.ty, a.ts, a.ta, b.tx, b.ty, b.ts, b.ta for i = 1, tn do if ax[i] ~= bx[i] or ay[i] ~= by[i] or as[i] ~= bs[i] or aa[i] ~= ba[i] then return false end end end
+      local n, m = rn[l], tn[l]
+      if n ~= drn[l] or m ~= dtn[l] then return false end
+      if n > 0 then local a, b = rb[l], drb[l] for i = 1, n do if a[i] ~= b[i] then return false end end end
+      if m > 0 then local a, b = tb[l], dtb[l] for i = 1, m do if a[i] ~= b[i] then return false end end end
     end
     return true
   end
-  clear_ops = function() for l = 1, 15 do local b = buckets[l] b.r_len, b.p_len, b.t_len = 0, 0, 0 end end
-  R = function(l, x, y, w, h) local b = buckets[l] local i = b.r_len + 1 b.r_len, b.rx[i], b.ry[i], b.rw[i], b.rh[i] = i, x, y, w, h end
+  clear_ops = function() for l = 1, 15 do rn[l], tn[l] = 0, 0 end end
+  R = function(l, x, y, w, h) local b, n = rb[l], rn[l] b[n + 1], b[n + 2], b[n + 3], b[n + 4], rn[l] = x, y, w, h, n + 4 end
   RV = function(t, l, y, h) R(l, t == 1 and 0 or 126, y, 2, h) end
-  P = function(l, x, y) local b = buckets[l] local i = b.p_len + 1 b.p_len, b.px[i], b.py[i] = i, x, y end
-  T = function(l, x, y, s, a) local b = buckets[l] local i = b.t_len + 1 b.t_len, b.tx[i], b.ty[i], b.ts[i], b.ta[i] = i, x, y, s, a end
+  P = function(l, x, y) local b, n = rb[l], rn[l] b[n + 1], b[n + 2], b[n + 3], b[n + 4], rn[l] = x, y, 1, 1, n + 4 end
+  T = function(l, x, y, s, a) local b, n = tb[l], tn[l] b[n + 1], b[n + 2], b[n + 3], b[n + 4], tn[l] = x, y, s, a == "center", n + 4 end
   flush = function(full)
     if not full and same_ops() then return false end
-    local s_level, s_rect, s_pixel, s_fill = screen.level, screen.rect, screen.pixel, screen.fill
+    local s_level, s_rect, s_fill = screen.level, screen.rect, screen.fill
     local s_move, s_text, s_text_center = screen.move, screen.text, screen.text_center
     screen.clear()
     for l = 1, 15 do
-      local b = buckets[l]
-      local rn, pn, tn = b.r_len, b.p_len, b.t_len
-      if rn > 0 or pn > 0 or tn > 0 then
+      local n, m = rn[l], tn[l]
+      if n > 0 or m > 0 then
         s_level(l)
-        if rn > 0 or pn > 0 then
-          local rx, ry, rw, rh = b.rx, b.ry, b.rw, b.rh
-          for i = 1, rn do s_rect(rx[i], ry[i], rw[i], rh[i]) end
-          local px, py = b.px, b.py
-          for i = 1, pn do s_pixel(px[i], py[i]) end
-          s_fill()
-        end
-        local tx, ty, ts, ta = b.tx, b.ty, b.ts, b.ta
-        for i = 1, tn do s_move(tx[i], ty[i]) if ta[i] == "center" then s_text_center(ts[i]) else s_text(ts[i]) end end
+        if n > 0 then local b = rb[l] for i = 1, n, 4 do s_rect(b[i], b[i + 1], b[i + 2], b[i + 3]) end s_fill() end
+        if m > 0 then local b = tb[l] for i = 1, m, 4 do s_move(b[i], b[i + 1]) if b[i + 3] then s_text_center(b[i + 2]) else s_text(b[i + 2]) end end end
       end
     end
-    buckets, drawn = drawn, buckets
+    rb, rn, tb, tn, drb, drn, dtb, dtn = drb, drn, dtb, dtn, rb, rn, tb, tn
     return true
   end
 end
@@ -2001,8 +1988,8 @@ local function refresh_redraw_cache()
     C.locked.eq = eq_locked
   end
   _slow_refresh_countdown = _slow_refresh_countdown - 1
-  if _slow_refresh_countdown > 0 and _HK.ps == _HK.pseq then return end
-  _slow_refresh_countdown, _HK.ps = 4, _HK.pseq
+  if _slow_refresh_countdown > 0 and _HK.ps == _HK.sseq then return end
+  _slow_refresh_countdown, _HK.ps = 4, _HK.sseq
   PARAM_CACHE.link = pget("global_pitch_size_density_link") == 1
   PARAM_CACHE.dry = pget("dry_mode") == 1
   PARAM_CACHE.sym = pget("symmetry") == 1
@@ -2320,7 +2307,7 @@ local function draw_seek_bar_viz(t, x, mode, wf, active)
 end
 
 local OFFS, TXP = {0, 0}, {0, 0}
-_HK.seq, _HK.pseq, _HK.sig, _HK.vsig = 0, 0, {}, {{}, {}}
+_HK.seq, _HK.pseq, _HK.sseq, _HK.sig, _HK.vsig = 0, 0, 0, {}, {{}, {}}
 _HK.dirty = function(now, gnow)
   local s, f, h = _HK.sig, randomize_flash, hlp.hint
   local ep = (now * 10) // 1
@@ -2680,7 +2667,7 @@ function init()
     params:set('monitor_level', -math.huge)
     setup_ui_metro()
     setup_params()
-    for _, p in ipairs(params.params) do local b = p.bang if b then p.bang = function(o) _HK.pseq = _HK.pseq + 1 return b(o) end end end
+    for _, p in ipairs(params.params) do local b = p.bang if b then if lfo.target_index[p.id] then p.bang = function(o) _HK.pseq = _HK.pseq + 1 return b(o) end else p.bang = function(o) _HK.pseq, _HK.sseq = _HK.pseq + 1, _HK.sseq + 1 return b(o) end end end end
     setup_undo()
     setup_osc()
     if engine.hello then engine.hello() else hlp.outdated() end
