@@ -1,6 +1,6 @@
 Engine_twins : CroneEngine {
 	classvar <vk, <gk, srcHash = 0;
-	var s, vbus, gbus, dry, mem, voices, fx, bufs, live, count, gen, want, busy, peak, normOn = 1, liveGen = 0, peakBuf, lua, rx, stale;
+	var s, vbus, gbus, dry, mem, voices, fx, bufs, live, count, gen, want, busy, peak, normOn = 1, liveGen = 0, lua, rx, stale;
 
 	*initClass {
 		vk = #[run, buf, norm, live, live_direct, mono, seek, seekn, keyn, speed, jitter, size, density, pitch_offset, pan, spread, volume, granular_gain, probability, subharmonics_1, subharmonics_2, subharmonics_3, overtones_1, overtones_2, smoothbass, pitch_mode, direction_mod, size_variation, amp_randomize, density_mod_amt, ratcheting_prob, env_select, pitch_random_prob, pitch_random_scale_type, pitch_lag, key_hold, key_gate, key_a, key_d, vel_amp, eq_low_gain, eq_mid_gain, eq_high_gain, eq_tilt, cutoff, hpf, lpf_gain, slices, glide];
@@ -54,7 +54,7 @@ Engine_twins : CroneEngine {
 	}
 
 	load { |v|
-		var path = want[v], g = gen[v], sf = SoundFile.openRead(path), ch, n, b, old, c = Condition.new, pk;
+		var path = want[v], g = gen[v], sf = SoundFile.openRead(path), ch, n, b, x, old, c = Condition.new, pk;
 		want[v] = nil;
 		if(sf.isNil, { ^nil });
 		ch = sf.numChannels.clip(1, 2);
@@ -64,11 +64,13 @@ Engine_twins : CroneEngine {
 		if((n * ch) > 8388608, { this.vset(v, \buf, -1); s.sync; this.freeBuf(v) });
 		b = Buffer.new(s, n, ch);
 		b.allocReadChannel(path, 0, n, (0..(ch - 1)));
+		x = Buffer.alloc(s, 32);
 		s.sync;
-		s.sendMsg("/b_gen", peakBuf.bufnum, "twpeaks", b.bufnum, 30);
+		s.sendMsg("/b_gen", x.bufnum, "twpeaks", b.bufnum, 30);
 		s.sync;
-		peakBuf.getn(0, 30, { |x| pk = x; c.unhang });
+		x.getn(0, 30, { |v| pk = v; c.unhang });
 		c.hang;
+		x.free;
 		if(g != gen[v], { ^b.free });
 		old = bufs[v];
 		bufs[v] = b;
@@ -129,7 +131,6 @@ Engine_twins : CroneEngine {
 		gbus = Bus.control(s, gk.size + 32);
 		dry = Bus.audio(s, 8);
 		mem = Array.fill(3, { |i| Buffer.alloc(s, [32768, 32768, 2818048][i], 1) });
-		peakBuf = Buffer.alloc(s, 32, 1);
 		s.sendMsg("/c_fill", vbus.index, vk.size * 2, 0, gbus.index, gk.size + 32, 0);
 		2.do({ |v| this.vset(v, \buf, -1, \norm, 1, \vel_amp, 1, \key_hold, 1, \size, 0.5, \density, 5, \pitch_offset, 1, \granular_gain, 1, \probability, 1, \smoothbass, 1, \cutoff, 20000, \hpf, 20) });
 		[\report_rate, 30, \grain_budget, 128, \live_buffer_mix, 1, \master, 1, \width, 1, \filter_pos, 1, \tilt_pos, 1].pairsDo({ |k, x| this.gset(k, x) });
@@ -182,6 +183,6 @@ Engine_twins : CroneEngine {
 
 	free {
 		if(rx.notNil, { rx.free });
-		([fx, voices, vbus, gbus, dry, mem, peakBuf, bufs] ++ [count !? { count[\lbuf] }]).flat.do({ |x| if(x.notNil, { x.free }) });
+		([fx, voices, vbus, gbus, dry, mem, bufs] ++ [count !? { count[\lbuf] }]).flat.do({ |x| if(x.notNil, { x.free }) });
 	}
 }
