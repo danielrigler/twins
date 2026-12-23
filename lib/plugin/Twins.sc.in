@@ -1,0 +1,9 @@
+TwinVoice : MultiOutUGen {
+	*ar { |in, voice, vbus, gbus, mem| ^this.multiNew('audio', in[0], in[1], voice, vbus, gbus, mem) }
+	init { |... x| inputs = x; ^this.initOutputs(4, rate) }
+}
+
+TwinFx : MultiOutUGen {
+	*ar { |in, dry, gbus, vbus, mem| ^this.multiNew('audio', in[0], in[1], dry[0], dry[1], dry[4], dry[5], gbus, vbus, mem) }
+	init { |... x| inputs = x; ^this.initOutputs(2, rate) }
+}

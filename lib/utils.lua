@@ -1,125 +1,91 @@
-local utils = {}
+local U = {rev = 0, slow = 0}
+local random = math.random
 
-utils.system_param_exclude = {
-    reverb = true, rev_eng_input = true,
-    rev_pre_delay = true, rev_lf_fc = true, rev_low_time = true,
-    rev_mid_time = true, rev_hf_damping = true,
-    monitor_level = true, input_level = true, input_level_l = true, input_level_r = true,
-    output_level = true, headphone_level = true, screen_brightness = true,
-    clock_source = true, clock_tempo = true, clock_crow_in_div = true,
-    clock_crow_out_div = true, clock_link_quantum = true, clock_link_start_stop_sync = true,
-    midi_out_clock = true, midi_in_clock = true,
-    enc_sens_default = true, key_repeat_initial = true, key_repeat_period = true,
-}
+local objs, vals = {}, {}
+function U.obj(id)
+  local o = objs[id]
+  if o == nil then
+    local i = params.lookup[id]
+    o = i and params.params[i]
+    if not o then return nil end
+    objs[id] = o
+  end
+  return o
+end
+local obj = U.obj
 
-utils.STEP_COUNTS = {20, 300, 800}
+function U.get(id)
+  local o = objs[id] or obj(id)
+  if not o then return nil end
+  local r = o.raw or o.value or o.selected
+  if r == nil then return o:get() end
+  local c = vals[id]
+  if not c then c = {} vals[id] = c end
+  if c[1] ~= r then c[1], c[2] = r, o:get() end
+  return c[2]
+end
 
-local _param_obj = {}
-function utils.param_obj(id)
-    local o = _param_obj[id]
-    if o == nil then
-        local lookup = params and params.lookup
-        local idx = lookup and lookup[id]
-        if not idx then return nil end
-        o = params.params[idx]
-        _param_obj[id] = o
+function U.set(id, v, silent)
+  local o = objs[id] or obj(id)
+  if o and v ~= nil then o:set(v, silent) end
+end
+
+local lock_ids = {{}, {}}
+function U.locked(track, name)
+  local id
+  if name == "eq_tilt" or name == "eq" then id = "lock_eq"
+  else
+    local t = lock_ids[track]
+    id = t[name]
+    if not id then id = track .. "lock_" .. name t[name] = id end
+  end
+  local o = obj(id)
+  return o ~= nil and o:get() == 2
+end
+
+local SKIP = {[0] = true, [4] = true, [6] = true, [7] = true, [8] = true}
+function U.capturable(p) return not SKIP[p.t] and (not p.behavior or p.behavior == "toggle") end
+
+local running = {}
+function U.start(m) running[m] = true m:start() end
+function U.stop(m)
+  if m and running[m] then
+    running[m] = nil
+    pcall(m.stop, m)
+    m.event = nil
+  end
+end
+
+function U.copy(t)
+  if type(t) ~= "table" then return t end
+  local c = {}
+  for k, v in pairs(t) do c[k] = type(v) == "table" and U.copy(v) or v end
+  return c
+end
+
+function U.clear(t) for k in pairs(t) do t[k] = nil end return t end
+function U.rnd(a, b) return a + random() * (b - a) end
+function U.pans(both) if both then return -25, 25 end return 0, 0 end
+
+local flip = {}
+function U.mirror(id)
+  local m = flip[id]
+  if not m then m = id:gsub("^%d", {["1"] = "2", ["2"] = "1"}) flip[id] = m end
+  return m
+end
+
+function U.watch(slow_free)
+  for _, p in ipairs(params.params) do
+    local b = p.bang
+    if b then
+      if slow_free[p.id] then p.bang = function(o) U.rev = U.rev + 1 return b(o) end
+      else p.bang = function(o) U.rev, U.slow = U.rev + 1, U.slow + 1 return b(o) end end
     end
-    return o
-end
-local param_obj = utils.param_obj
-
-local _lock_keys = {}
-function utils.is_param_locked(track, param)
-    local key
-    if param == "eq_tilt" then key = "lock_eq"
-    else
-        local tk = _lock_keys[track]
-        if not tk then tk = {} _lock_keys[track] = tk end
-        key = tk[param]
-        if not key then key = track .. "lock_" .. param tk[param] = key end
-    end
-    local o = param_obj(key)
-    return o ~= nil and o:get() == 2
+  end
 end
 
-function utils.default_pans(both_loaded)
-    if both_loaded then return -25, 25 end
-    return 0, 0
-end
+function U.menu_rebuild() if _menu and type(_menu.rebuild_params) == "function" then _menu.rebuild_params() end end
+function U.menu_close() if _menu and type(_menu.set_mode) == "function" then _menu.set_mode(false) end end
+function U.menu_up() return _menu ~= nil and _menu.mode == true end
 
-local T_SEPARATOR, T_FILE, T_TRIGGER, T_GROUP, T_TEXT = 0, 4, 6, 7, 8
-
-function utils.capturable(p)
-    local t = p.t
-    if t == T_SEPARATOR or t == T_FILE or t == T_TRIGGER or t == T_GROUP or t == T_TEXT then
-        return false
-    end
-    if p.behavior and p.behavior ~= "toggle" then return false end
-    return true
-end
-
-local running_metros = {}
-
-function utils.metro_start(m)
-    running_metros[m] = true
-    m:start()
-end
-
-function utils.stop_metro_safe(m)
-    if m and running_metros[m] then
-        running_metros[m] = nil
-        pcall(m.stop, m)
-        m.event = nil
-    end
-end
-
-local function deep_copy(t)
-    if type(t) ~= "table" then return t end
-    local copy = {}
-    for k, v in pairs(t) do
-        if type(v) == "table" then copy[k] = deep_copy(v) else copy[k] = v end
-    end
-    return copy
-end
-utils.deep_copy = deep_copy
-
-function utils.clear_table(t)
-    for k in pairs(t) do t[k] = nil end
-end
-
-function utils.random_float(l, h)
-    return l + math.random() * (h - l)
-end
-
-function utils.fill_lfo_slot(i, keys, t)
-    t = t or {}
-    t.state  = params:get(keys.lfo[i])
-    t.target = params:get(keys.target[i])
-    t.shape  = params:get(keys.shape[i])
-    t.freq   = params:get(keys.freq[i])
-    t.depth  = params:get(keys.depth[i])
-    t.offset = params:get(keys.offset[i])
-    return t
-end
-
-function utils.apply_lfo_slot(i, keys, data)
-    params:set(keys.target[i], data.target)
-    params:set(keys.shape[i],  data.shape)
-    params:set(keys.freq[i],   data.freq)
-    params:set(keys.depth[i],  data.depth)
-    params:set(keys.offset[i], data.offset)
-    params:set(keys.lfo[i],    data.state)
-end
-
-local _mirror_cache = {}
-function utils.mirror_param_name(param)
-    local m = _mirror_cache[param]
-    if m then return m end
-    m = param:gsub("^(%d)(.*)", function(n, rest)
-        return tostring((tonumber(n) % 2) + 1) .. rest
-    end)
-    _mirror_cache[param] = m
-    return m
-end
-
-return utils
+return U

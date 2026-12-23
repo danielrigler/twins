@@ -1,275 +1,134 @@
-local clocksync = {}
-local clamp = util.clamp
-local math_random = math.random
-local math_floor = math.floor
-local lfo_ref = nil
-local set_density = function(v, hz) engine.density(v, hz) end
-local enabled = false
-local delay_div = 1.0
-local halo_div = 1.0
-local lfo_div_beats = {1.0, 1.0}
-local reseek_enabled = false
-local reseek_beats = 1.0
-local reseek_co = nil
-local ref_tempo = nil
-local speed_scale_val = 1.0
-local DIVISIONS = {
-  {label="8 bar",  beats=32.0},  {label="7 bar",  beats=28.0},
-  {label="6 bar",  beats=24.0},  {label="5 bar",  beats=20.0},
-  {label="4 bar",  beats=16.0},  {label="3 bar",  beats=12.0},
-  {label="2 bar",  beats=8.0},   {label="1 bar.", beats=6.0},
-  {label="1 bar",  beats=4.0},   {label="1/2.",   beats=3.0},
-  {label="1/2",    beats=2.0},   {label="1/4.",   beats=1.5},
-  {label="1/4",    beats=1.0},   {label="1/8.",   beats=0.75},
-  {label="1/8",    beats=0.5},   {label="1/16.",  beats=0.375},
-  {label="1/16",   beats=0.25},  {label="1/32.",  beats=0.1875},
-  {label="1/32",   beats=0.125}, {label="1/64",   beats=0.0625},
-  {label="1/128",  beats=0.03125}}
-local NDIV = #DIVISIONS
-local DIV_LABELS = {}
-for i = 1, NDIV do DIV_LABELS[i] = DIVISIONS[i].label end
-local DIV = {}
-for i = 1, NDIV do DIV[DIVISIONS[i].label] = i end
-local LOG_DIV_BEATS = {}
-for i = 1, NDIV do LOG_DIV_BEATS[i] = math.log(DIVISIONS[i].beats) end
-local DIV_RAND_MIN, DIV_RAND_MAX = DIV["1/2"], DIV["1/32"]
-local DIV_RAND_SPAN = DIV_RAND_MAX - DIV_RAND_MIN
-local function norm_of(idx) return clamp((idx - DIV_RAND_MIN) / DIV_RAND_SPAN, 0, 1) end
-local function gpb_of(idx) return 1 / DIVISIONS[idx].beats end
-local density_idx   = { DIV["1/8"], DIV["1/4"] }
-local density_gpb   = { gpb_of(density_idx[1]), gpb_of(density_idx[2]) }
-local density_label = { DIVISIONS[density_idx[1]].label, DIVISIONS[density_idx[2]].label }
-local density_norm  = { norm_of(density_idx[1]), norm_of(density_idx[2]) }
-local function t60() return (clock.get_tempo() or 120) / 60 end
-local function symmetry_on() return params and params.lookup and params.lookup["symmetry"] and params:get("symmetry") == 1 end
+local T = twins
+local U = T.utils
+local get, set, obj, clamp, log, abs, max = U.get, U.set, U.obj, util.clamp, math.log, math.abs, math.max
+local C = {LABELS = {}}
+local BEATS, LOG, N = {}, {}, 0
+for name, beats in ("8 bar=32;7 bar=28;6 bar=24;5 bar=20;4 bar=16;3 bar=12;2 bar=8;1 bar.=6;1 bar=4;1/2.=3;1/2=2;1/4.=1.5;1/4=1;1/8.=.75;1/8=.5;1/16.=.375;1/16=.25;1/32.=.1875;1/32=.125;1/64=.0625;1/128=.03125"):gmatch("([^=;]+)=([^;]+)") do
+  N = N + 1
+  C.LABELS[N], BEATS[N], LOG[N] = name, tonumber(beats), log(tonumber(beats))
+end
+local LO, HI = 11, 19
+local LFO_LO, LFO_HI, LFO_RAND = 5, 17, 11
+local DIV = {"clock_lfo_div", "clock_lfo_div2"}
+local on, idx, ref, scale, sync_co, repeat_co = false, {15, 13}, nil, 1, nil, nil
+
+local function bps() return (clock.get_tempo() or 120) / 60 end
+
+function C.synced() return on end
+function C.repeating() return get("clock_reseek") == 2 end
+function C.speed_scale() return scale end
+function C.index(v) return idx[v] end
+function C.label(v) return C.LABELS[idx[v]] end
+function C.norm_of(i) return clamp((i - LO) / (HI - LO), 0, 1) end
+function C.norm(v) return C.norm_of(idx[v]) end
+function C.density(v) if on then return clamp(bps() / BEATS[idx[v]], 0.1, 250) end end
+
+local function speed()
+  obj("1speed"):bang()
+  obj("2speed"):bang()
+end
 
 local function push()
-  if not enabled then return end
-  local t = t60()
-  if lfo_ref then
-    local b1 = lfo_div_beats[1]
-    local b2 = symmetry_on() and b1 or lfo_div_beats[2]
-    lfo_ref.apply_clock_sync(t / b1, t / b2)
-  end
-  set_density(1, clamp(t * density_gpb[1], 0.1, 250))
-  set_density(2, clamp(t * density_gpb[2], 0.1, 250))
-  if params.lookup["delay_time"] then params:set("delay_time", clamp(delay_div / t, 0.02, 5)) end
-  if params.lookup["halo_time"] then
-    local h = halo_div / t
-    while h > 2 do h = h * 0.5 end
-    params:set("halo_time", h < 0.05 and 0.05 or h)
-  end
-  if ref_tempo then
-    local s = t / ref_tempo
-    if math.abs(s - speed_scale_val) > 1e-6 then
-      speed_scale_val = s
-      params:lookup_param("1speed"):bang()
-      params:lookup_param("2speed"):bang()
-    end
-  end
+  if not on then return end
+  local t = bps()
+  T.lfo.set_clock(t / BEATS[get(DIV[1])], t / BEATS[get(DIV[get("symmetry") == 1 and 1 or 2])])
+  T.synced_density(1, C.density(1))
+  T.synced_density(2, C.density(2))
+  set("delay_time", clamp(BEATS[get("clock_sync_delay_div")] / t, 0.02, 5))
+  local h = BEATS[get("clock_sync_halo_div")] / t
+  while h > 2 do h = h * 0.5 end
+  set("halo_time", max(h, 0.05))
+  local s = t / ref
+  if abs(s - scale) > 1e-6 then scale = s speed() end
 end
 
-local function stop_reseek()
-  if reseek_co then
-    clock.cancel(reseek_co)
-    reseek_co = nil
-  end
+function C.set_index(v, i)
+  i = clamp(i, 1, N)
+  if on and i ~= idx[v] then idx[v] = i push() end
 end
 
-local function start_reseek()
-  if reseek_co or not reseek_enabled then return end
-  reseek_co = clock.run(function()
-    while true do
-      clock.sync(reseek_beats)
-      if engine then
-        engine.reseek(1)
-        engine.reseek(2)
-      end
-    end
-  end)
-end
+function C.set_norm(v, n) C.set_index(v, clamp((LO + n * (HI - LO) + 0.5) // 1, LO, HI)) end
 
-local function refresh_reseek()
-  stop_reseek()
-  start_reseek()
-end
-
-local sync_co = nil
-function clocksync.add_params()
-  params:add_option("clock_sync", "Clock Sync", {"OFF", "ON"}, 1)
-  params:set_action("clock_sync", function(v)
-    enabled = (v == 2)
-    if enabled then
-      ref_tempo = t60()
-      speed_scale_val = 1.0
-      if lfo_ref then lfo_ref.set_sine_all(true, "clock") end
-      sync_co = sync_co or clock.run(function()
-        while true do clock.sync(1) push() end
-      end)
-      push()
-    else
-      if sync_co then clock.cancel(sync_co) sync_co = nil end
-      if lfo_ref then lfo_ref.apply_clock_sync(nil) lfo_ref.set_sine_all(false, "clock") end
-      set_density(1, params:get("1density"))
-      set_density(2, params:get("2density"))
-      ref_tempo = nil
-      if speed_scale_val ~= 1.0 then
-        speed_scale_val = 1.0
-        params:lookup_param("1speed"):bang()
-        params:lookup_param("2speed"):bang()
-      end
-    end
-  end)
-  params:add_option("clock_lfo_div", "LFO Division 1", DIV_LABELS, DIV["1 bar"])
-  params:set_action("clock_lfo_div", function(v)
-    lfo_div_beats[1] = DIVISIONS[v].beats
-    push()
-  end)
-  params:add_option("clock_lfo_div2", "LFO Division 2", DIV_LABELS, DIV["1 bar"])
-  params:set_action("clock_lfo_div2", function(v)
-    lfo_div_beats[2] = DIVISIONS[v].beats
-    push()
-  end)
-  params:add_option("clock_sync_delay_div", "Delay Division", DIV_LABELS, DIV["1/4"])
-  params:set_action("clock_sync_delay_div", function(v)
-    delay_div = DIVISIONS[v].beats
-    push()
-  end)
-  params:add_option("clock_sync_halo_div", "Halo Division", DIV_LABELS, DIV["1/4"])
-  params:set_action("clock_sync_halo_div", function(v)
-    halo_div = DIVISIONS[v].beats
-    push()
-  end)
-  params:add_option("clock_reseek", "Beat Repeat", {"OFF", "ON"}, 1)
-  params:set_action("clock_reseek", function(v)
-    reseek_enabled = (v == 2)
-    if reseek_enabled and lfo_ref and not _G.preset_loading then
-      lfo_ref.clearLFOs("1", "seek")
-      lfo_ref.clearLFOs("2", "seek")
-    end
-    refresh_reseek()
-  end)
-  params:add_option("clock_reseek_div", "Repeat Division", DIV_LABELS, DIV["1 bar"])
-  params:set_action("clock_reseek_div", function(v)
-    reseek_beats = DIVISIONS[v].beats
-    refresh_reseek()
-  end)
-end
-
-local function apply_div(voice, idx)
-  local d = DIVISIONS[idx]
-  density_idx[voice] = idx
-  density_gpb[voice] = 1 / d.beats
-  density_label[voice] = d.label
-  density_norm[voice] = norm_of(idx)
-end
-
-function clocksync.step_grain_div(voice, delta, mirror_voice)
-  apply_div(voice, clamp(density_idx[voice] + delta, 1, NDIV))
-  if mirror_voice then
-    apply_div(mirror_voice, clamp(density_idx[mirror_voice] + delta, 1, NDIV))
-  end
+function C.step(v, d, both)
+  idx[v] = clamp(idx[v] + d, 1, N)
+  if both then idx[3 - v] = clamp(idx[3 - v] + d, 1, N) end
   push()
 end
 
-local LFO_DIV_MIN, LFO_DIV_MAX = DIV["4 bar"], DIV["1/16"]
-local LFO_DIV_RAND_MIN, LFO_DIV_RAND_MAX = DIV["4 bar"], DIV["1/2"]
-local LFO_DIV_KEY = {"clock_lfo_div", "clock_lfo_div2"}
-local function lfo_div_key(voice) return LFO_DIV_KEY[tonumber(voice)] or LFO_DIV_KEY[1] end
+function C.step_lfo(v, d, both)
+  for t = 1, 2 do if t == v or both then set(DIV[t], clamp(get(DIV[t]) + d, LFO_LO, LFO_HI)) end end
+end
 
-function clocksync.step_lfo_div(voice, delta, symmetry)
-  local v = (tonumber(voice) == 2) and 2 or 1
-  local key = LFO_DIV_KEY[v]
-  local nidx = clamp(params:get(key) + delta, LFO_DIV_MIN, LFO_DIV_MAX)
-  params:set(key, nidx)
-  if symmetry then
-    local okey = LFO_DIV_KEY[3 - v]
-    local onidx = clamp(params:get(okey) + delta, LFO_DIV_MIN, LFO_DIV_MAX)
-    params:set(okey, onidx)
+function C.randomize(v, both)
+  local i = math.random(LO, HI)
+  idx[v] = i
+  if both then idx[3 - v] = i end
+  push()
+end
+
+function C.randomize_lfo(v, both)
+  local i = math.random(LFO_LO, LFO_RAND)
+  for t = 1, 2 do if t == v or both then set(DIV[t], i) end end
+end
+
+function C.nearest(hz)
+  if not on or not hz or hz <= 0 then return nil end
+  local want, best, dist = log(bps()) - log(clamp(hz, 0.1, 250)), 1, math.huge
+  for i = 1, N do
+    local d = abs(LOG[i] - want)
+    if d < dist then best, dist = i, d end
+  end
+  return best
+end
+
+local function stop(co) if co then clock.cancel(co) end end
+
+local function every(div, fn)
+  return clock.run(function() while true do clock.sync(BEATS[get(div)]) fn() end end)
+end
+
+local function reseek()
+  stop(repeat_co)
+  repeat_co = C.repeating() and every("clock_reseek_div", function() engine.reseek(1) engine.reseek(2) end) or nil
+end
+
+local function enable(v)
+  on = v == 2
+  if on then
+    ref, scale = bps(), 1
+    T.lfo.set_sine(true, "clock")
+    sync_co = sync_co or clock.run(function() while true do clock.sync(1) push() end end)
+    push()
+  else
+    stop(sync_co)
+    sync_co = nil
+    T.lfo.set_clock(nil)
+    T.lfo.set_sine(false, "clock")
+    T.synced_density(1, get("1density"))
+    T.synced_density(2, get("2density"))
+    if scale ~= 1 then scale = 1 speed() end
   end
 end
 
-function clocksync.randomize_lfo_div(voice, mirror_voice)
-  if not enabled then return end
-  local idx = math_random(LFO_DIV_RAND_MIN, LFO_DIV_RAND_MAX)
-  params:set(lfo_div_key(voice), idx)
-  if mirror_voice then params:set(lfo_div_key(mirror_voice), idx) end
+function C.add_params()
+  local L = C.LABELS
+  local function opt(id, name, list, def, f) params:add_option(id, name, list, def) params:set_action(id, f) end
+  opt("clock_sync", "Clock Sync", {"OFF", "ON"}, 1, enable)
+  opt(DIV[1], "LFO Division 1", L, 9, push)
+  opt(DIV[2], "LFO Division 2", L, 9, push)
+  opt("clock_sync_delay_div", "Delay Division", L, 13, push)
+  opt("clock_sync_halo_div", "Halo Division", L, 13, push)
+  opt("clock_reseek", "Beat Repeat", {"OFF", "ON"}, 1, function(v)
+    if v == 2 and not T.loading then T.lfo.clear(1, "seek") T.lfo.clear(2, "seek") end
+    reseek()
+  end)
+  opt("clock_reseek_div", "Repeat Division", L, 9, reseek)
 end
 
-function clocksync.randomize_grain_div(voice, mirror_voice)
-  if not enabled then return end
-  local idx = math_random(DIV_RAND_MIN, DIV_RAND_MAX)
-  apply_div(voice, idx)
-  if mirror_voice then apply_div(mirror_voice, idx) end
-  push()
+function C.cleanup()
+  stop(sync_co)
+  stop(repeat_co)
+  sync_co, repeat_co = nil, nil
 end
 
-function clocksync.set_grain_div_norm(voice, t)
-  if not enabled then return end
-  voice = tonumber(voice)
-  local idx = clamp(math_floor(DIV_RAND_MIN + t * DIV_RAND_SPAN + 0.5), DIV_RAND_MIN, DIV_RAND_MAX)
-  if idx == density_idx[voice] then return end
-  apply_div(voice, idx)
-  push()
-end
-
-function clocksync.grain_division_index(voice) return density_idx[tonumber(voice)] end
-
-function clocksync.set_grain_div_index(voice, idx)
-  if not enabled then return end
-  voice = tonumber(voice)
-  idx = clamp(idx, 1, NDIV)
-  if idx == density_idx[voice] then return end
-  apply_div(voice, idx)
-  push()
-end
-
-function clocksync.div_index_for_density(hz)
-  if not enabled or not hz or hz <= 0 then return nil end
-  local log, abs = math.log, math.abs
-  local log_t = log(t60())
-  local target = log(clamp(hz, 0.1, 250))
-  local best_idx, best_dist = 1, math.huge
-  for i = 1, NDIV do
-    local dist = abs(log_t - LOG_DIV_BEATS[i] - target)
-    if dist < best_dist then best_dist = dist; best_idx = i end
-  end
-  return best_idx
-end
-
-clocksync.div_index_to_norm = norm_of
-
-function clocksync.lfo_synced() return enabled end
-clocksync.grain_synced = clocksync.lfo_synced
-function clocksync.speed_scale() return speed_scale_val end
-function clocksync.reseek_active() return reseek_enabled end
-function clocksync.grain_division_label(v) return density_label[tonumber(v)] end
-
-function clocksync.grain_division_norm(voice) return density_norm[tonumber(voice)] end
-
-function clocksync.grain_density(v)
-  if not enabled then return nil end
-  return clamp(t60() * density_gpb[v], 0.1, 250)
-end
-
-function clocksync.init(opts)
-  opts = opts or {}
-  lfo_ref = opts.lfo
-  if opts.set_density then set_density = opts.set_density end
-  delay_div = DIVISIONS[params:get("clock_sync_delay_div")].beats
-  halo_div = DIVISIONS[params:get("clock_sync_halo_div")].beats
-  lfo_div_beats[1] = DIVISIONS[params:get("clock_lfo_div")].beats
-  lfo_div_beats[2] = DIVISIONS[params:get("clock_lfo_div2")].beats
-  reseek_beats = DIVISIONS[params:get("clock_reseek_div")].beats
-  reseek_enabled = params:get("clock_reseek") == 2
-  if params:get("clock_sync") == 2 then params:lookup_param("clock_sync"):bang() end
-  refresh_reseek()
-end
-
-function clocksync.cleanup()
-  if sync_co then clock.cancel(sync_co) sync_co = nil end
-  stop_reseek()
-  if lfo_ref then lfo_ref.apply_clock_sync(nil) lfo_ref.set_sine_all(false, "clock") end
-end
-
-return clocksync
+return C
