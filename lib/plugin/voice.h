@@ -1,7 +1,7 @@
 #pragma once
 #include "dsp.h"
 
-static const int MAXG = 512, TAIL = 512, TMP = 1040, NST = 11;
+static const int MAXG = 512, TAIL = 512, TMP = 1040, ROW = 2048, NST = 11;
 static float gWin[3][1026];
 
 static float curve(float x, float a, float b, float c) {
@@ -26,23 +26,22 @@ struct Grain {
 };
 
 template <int CH, bool FRAC, bool TAB, int SIDE>
-static void render(Grain& g, const float* d, float f0, f2* o, int n) {
+static void render(Grain& g, const float* d, float f0, float* o, int n) {
     const f2 gr = g.gr, gl = g.gl;
     const float rate = g.rate, c4 = g.c4, s4 = g.s4, wi = g.wi;
     const float* tb = TAB ? gWin[g.win] : 0;
-    f2* q = o + g.dl;
-    f4 C = g.C, S = g.S, vj = {0, 1, 2, 3};
-    float wp = g.wp;
-    if (CH == 2 && SIDE == 2) ++d;
+    float* q = o + g.dl;
+    f4 C = g.C, S = g.S, p = f0 + rate * (f4){0, 1, 2, 3}, wp = g.wp + wi * (f4){0, 1, 2, 3};
     EACH4 {
-        f4 w, fr;
-        i4 ip;
+        f4 w, fr, a, b, u, v;
+        i4 i;
         if (TAB) {
-            for (int k = 0; k < 4; ++k) {
-                const int i = (int)wp;
-                w[k] = tb[i] + (wp - i) * (tb[i + 1] - tb[i]);
-                wp += wi;
-            }
+            i = __builtin_convertvector(wp, i4);
+            fr = wp - __builtin_convertvector(i, f4);
+            a = two(ld2(tb + i[0]), ld2(tb + i[1])); b = two(ld2(tb + i[2]), ld2(tb + i[3]));
+            u = even(a, b);
+            w = u + fr * (odd(a, b) - u);
+            wp += 4 * wi;
         } else {
             w = .5f - .5f * C;
             const f4 t = C * c4 - S * s4;
@@ -50,60 +49,64 @@ static void render(Grain& g, const float* d, float f0, f2* o, int n) {
             C = t;
         }
         if (FRAC) {
-            const f4 p = f0 + rate * vj;
-            ip = __builtin_convertvector(p, i4);
-            fr = p - __builtin_convertvector(ip, f4);
-            vj += 4.f;
-        }
-        const float* x[4];
-        for (int k = 0; k < 4; ++k) x[k] = d + CH * (FRAC ? ip[k] : j + k);
-        if (CH == 2 && !SIDE) {
-            for (int k = 0; k < 4; ++k) {
-                f2 v = ld2(x[k]);
-                if (FRAC) v += fr[k] * (ld2(x[k] + 2) - v);
-                v *= w[k];
-                o[j + k] += v[1] * gr;
-                q[j + k] += v[0] * gl;
+            i = __builtin_convertvector(p, i4);
+            fr = p - __builtin_convertvector(i, f4);
+            p += 4 * rate;
+            if (CH == 2) {
+                const f4 x0 = ld(d + 2 * i[0]), x1 = ld(d + 2 * i[1]), x2 = ld(d + 2 * i[2]), x3 = ld(d + 2 * i[3]);
+                const f4 y0 = zlo(x0, x2), y1 = zlo(x1, x3), y2 = zhi(x0, x2), y3 = zhi(x1, x3);
+                if (SIDE != 2) { u = zlo(y0, y1); u += fr * (zlo(y2, y3) - u); }
+                if (SIDE != 1) { v = zhi(y0, y1); v += fr * (zhi(y2, y3) - v); }
+            } else {
+                a = two(ld2(d + i[0]), ld2(d + i[1])); b = two(ld2(d + i[2]), ld2(d + i[3]));
+                u = even(a, b);
+                v = u += fr * (odd(a, b) - u);
             }
-        } else {
-            f4 v = {x[0][0], x[1][0], x[2][0], x[3][0]};
-            if (FRAC) v += fr * ((f4){x[0][CH], x[1][CH], x[2][CH], x[3][CH]} - v);
-            v *= w;
-            for (int k = 0; k < 4; ++k) {
-                if (SIDE != 1) o[j + k] += v[k] * gr;
-                if (SIDE != 2) q[j + k] += v[k] * gl;
-            }
-        }
+        } else if (CH == 2) { a = ld(d + 2 * j); b = ld(d + 2 * j + 4); u = even(a, b); v = odd(a, b); }
+        else u = v = ld(d + j);
+        if (SIDE != 2) { u *= w; st(q + j, ld(q + j) + u * gl[0]); st(q + ROW + j, ld(q + ROW + j) + u * gl[1]); }
+        if (SIDE != 1) { v *= w; st(o + j, ld(o + j) + v * gr[0]); st(o + ROW + j, ld(o + ROW + j) + v * gr[1]); }
     }
     g.C = C;
     g.S = S;
-    g.wp = wp;
+    g.wp = wp[0];
 }
 
 struct Voice {
     Rnd rng;
     Clk k;
-    int ng, tail, bufn, runs, ratN, dryT, dryOn, eqOn, tapOn, binOn;
+    int ng, at, bufn, runs, ratN, dryT, dryOn, eqOn, tapOn, binOn;
     bool flip;
     double pos, dpos, phase;
     float seekn, keyn, mk0, tick, cnt, recPk, kenv, kenv0, glide;
     uint32_t t, recw;
     Lag speed, sprd, plag, binl, pkl, lg[3];
     LagUD mL, mR;
-    Ramp amp, vol, gran, p, q, bmix, runr, dgain, cb[4], dd[2];
+    Ramp amp, vol, gran, bmix, runr, dgain, dry;
     Noise1 dn;
     Sweep eq[3];
     Tilt tl;
     Filt fl;
-    Dc hdc;
-    f2 bz;
-    Line<256> bl[2];
-    f2 acc[NB + TAIL], tmp[TMP];
+    Ear ear[2];
+    float acc[2][ROW];
+    f2 tmp[TMP];
     Grain g[MAXG];
 
     static double wrap(double x, double f) { x -= f * (int)(x / f); if (x < 0) x += f; return x < f ? x : 0; }
 
-    void play(Grain& gr, const SndBuf* b, f2* o, int n) {
+    const float* span(const SndBuf* b, int at, int c) {
+        const int ch = b->channels, F = b->frames;
+        if (at >= 0 && at + c <= F) return b->data + (int64)at * ch;
+        int i = at % F;
+        if (i < 0) i += F;
+        for (int j = 0; j < c; ++j) {
+            memcpy((float*)tmp + j * ch, b->data + (int64)i * ch, ch * 4);
+            if (++i >= F) i = 0;
+        }
+        return (const float*)tmp;
+    }
+
+    void play(Grain& gr, const SndBuf* b, float* o, int n) {
         const int ch = b->channels, F = b->frames;
         while (n > 0) {
             int m = n;
@@ -111,19 +114,9 @@ struct Voice {
             if (fabs(r) * m > TMP - 8) m = 4;
             double e = gr.pos + r * (m - 1), lo = r < 0 ? e : gr.pos, hi = r < 0 ? gr.pos : e;
             const int base = (int)lo - (lo < (int)lo);
-            const float* d = b->data + (int64)base * ch;
-            if (base < 0 || (int)hi + 2 > F) {
-                int c = (int)(hi - base) + 3, i = base % F;
-                if (i < 0) i += F;
-                for (int j = 0; j < c; ++j) {
-                    memcpy((float*)tmp + j * ch, b->data + (int64)i * ch, ch * 4);
-                    if (++i >= F) i = 0;
-                }
-                d = (const float*)tmp;
-            }
-            const float f0 = (float)(gr.pos - base);
+            const float *d = span(b, base, (int)hi - base + 2), f0 = (float)(gr.pos - base);
             const bool frac = !(gr.rate == 1.f && f0 == 0.f);
-            typedef void (*Fn)(Grain&, const float*, float, f2*, int);
+            typedef void (*Fn)(Grain&, const float*, float, float*, int);
 #define R3(c, f, t) {render<c, f, t, 0>, render<c, f, t, 1>, render<c, f, t, 2>}
             static const Fn fn[2][2][2][3] = {{{R3(1, false, false), R3(1, false, true)}, {R3(1, true, false), R3(1, true, true)}}, {{R3(2, false, false), R3(2, false, true)}, {R3(2, true, false), R3(2, true, true)}}};
 #undef R3
@@ -165,7 +158,7 @@ struct Voice {
         for (int i = 0; i < 4; ++i) { x.C[i] = cos(w * (i + 1)); x.S[i] = sin(w * (i + 1)); }
         x.c4 = cos(w * 4);
         x.s4 = sin(w * 4);
-        play(x, b, acc + off, sc_min(n - off, len));
+        play(x, b, acc[0] + at + off, sc_min(n - off, len));
         if (x.left > 0) ++ng;
     }
 
@@ -189,7 +182,7 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
     SndBuf* b = nb >= 0 && nb < (int)w->mNumSndBufs ? w->mSndBufs + nb : 0;
     if (b && (!b->data || b->frames < 16 || b->channels < 1 || b->channels > 2)) b = 0;
     const bool rec = V[V_live] > 0 && b && b->channels == 2, direct = V[V_live_direct] > 0, on = V[V_run] > 0 || direct, mono = V[V_mono] > 0;
-    f2* A = acc;
+    float* A = acc[0] + at;
     f2 x[NB] __attribute__((aligned(16)));
 
     if (tick != tk) { tick = tk; recPk = 0; }
@@ -212,16 +205,16 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
     if (nb != bufn) {
         SndBuf* o = bufn >= 0 && bufn < (int)w->mNumSndBufs ? w->mSndBufs + bufn : 0;
         if (ng && o && o->data && (o->channels == 1 || o->channels == 2)) {
-            f2 f[NB] = {};
+            float f[ROW + NB] = {};
             for (int i = 0; i < ng; ++i) { g[i].dl = 0; play(g[i], o, f, sc_min(n, g[i].left)); }
-            EACH A[j] += f[j] * (1.f - (float)j / n);
+            EACH { const float h = 1.f - (float)j / n; A[j] += f[j] * h; A[ROW + j] += f[ROW + j] * h; }
         }
         ng = 0;
         bufn = nb;
     }
     runr.to(on && (b || direct) ? 1.f : 0.f, .01f, k);
     if (!on && runr.b < 1e-5f) {
-        if (runs) { runs = ng = 0; memset(acc, 0, sizeof acc); tail = 0; mL.y = mR.y = 0; fl.quiet(); tl.scale(0); }
+        if (runs) { runs = ng = 0; memset(acc, 0, sizeof acc); mL.y = mR.y = 0; fl.quiet(); tl.scale(0); }
         runr.b = 0;
         for (int c = 0; c < 4; ++c) memset(out[c], 0, n * 4);
         S0[0] = pos; S0[1] = S0[2] = 0;
@@ -320,7 +313,6 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
                 const f2 pl = pan(clip(apan + (cen + half * dl) * ak, -1, 1), a), prr = pan(clip(apan + (half * dr - cen) * ak, -1, 1), a);
                 const float hd = kHaas[i] * spread * k.sr;
                 const int d = (int)clip(hd * (1.f - (fabsf(rt) > .05f ? sp * (float)rs / rt : 0.f)), 0, lesser(2 * hd, TAIL - 4));
-                if (d) tail = 1;
                 if (kCent[i] > 0 && spread > .01f) {
                     const float r = rt * exp2f(kCent[i] * spread / 1200.f);
                     spawn(b, off[e], gpos * F, rt, ln, win, dup(0), pl, d, 1, n);
@@ -334,63 +326,58 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
             }
         }
 
-        const float ga = gran.a, dg = gran.d(n);
-        EACH x[j] = A[j] * (ga + dg * j);
-        if (ng || no || tail) {
-            float mx = 0;
-            memmove(A, A + n, TAIL * 8);
-            memset(A + TAIL, 0, n * 8);
-            if (!ng) { for (int j = 0; j < TAIL; j += 8) mx += fabsf(A[j][0]) + fabsf(A[j][1]); if (mx == 0) tail = 0; }
-        } else memset(A, 0, n * 8);
+        Fade gg(gran.a, gran.d(n));
+        EACH4 { const f4 a = ld(A + j), c = ld(A + ROW + j); st(x + j, zlo(a, c) * gg()); st(x + j + 2, zhi(a, c) * gg()); }
+        const bool wrapped = (at += n) + TAIL + NB > ROW;
+        for (float* a : acc) {
+            if (wrapped) memmove(a, a + at, TAIL * 4);
+            memset(a + (wrapped ? 0 : at) + TAIL, 0, n * 4);
+        }
+        if (wrapped) at = 0;
+        const float w2 = .5f + spl * .25f, wa = .5f + w2, wb = .5f - w2;
 
         if (gr < 1.f || dgain.b > 1e-4f) {
-            if (!dryOn) { dryOn = 1; dpos = cur * F; dryT = 0; }
-            dgain.to(1.f - gr, .02f, k);
-            const float near = k.sr * .03f / (float)F, dd = dgain.d(n), nm = V[V_norm];
+            const float ms = 1000.f * k.isr;
             const double r = sp * rs;
-            float pg = 1;
-            if (rec) { float d = fabsf((float)cur - S0[9]); pg = clip(lesser(d, 1.f - d) / near, 0, 1); }
-            const float a = clip(apan * .5f + .5f, 0, 1) * (PI1 * .5f), gA = cosf(a), gB = sinf(a), ms = 1000.f * k.isr;
-            const int iF = b->frames;
-            const float* s = b->data;
-            f2 y[NB] __attribute__((aligned(16)));
-            EACH {
-                float f = pg;
-                if (dryT) {
-                    const float t0 = dryT * ms;
-                    if (++dryT == (int)(k.sr * .017f)) dpos = wrap(cur * F, F);
-                    if (t0 < 15.f) f *= .5f + .5f * cosf(PI1 * t0 / 15.f);
-                    else if (t0 < 20.f) f = 0;
-                    else if (t0 < 40.f) f *= .5f - .5f * cosf(PI1 * (t0 - 20.f) / 20.f);
-                    else dryT = 0;
-                }
-                const int i1 = (int)dpos, i0 = i1 ? i1 - 1 : iF - 1, i2 = i1 + 1 < iF ? i1 + 1 : 0, i3 = i2 + 1 < iF ? i2 + 1 : 0;
-                const float fr = (float)(dpos - i1);
-                f2 v;
-                if (b->channels == 2) v = cubic(fr, ld2(s + 2 * i0), ld2(s + 2 * i1), ld2(s + 2 * i2), ld2(s + 2 * i3));
-                else v = dup(cubic(fr, s[i0], s[i1], s[i2], s[i3]));
-                y[j] = v * (f * nm);
-                dpos += r;
-                if (dpos >= F) dpos -= F; else if (dpos < 0) dpos += F;
+            float f = V[V_norm];
+            if (rec) { const float d = fabsf((float)cur - S0[9]); f *= clip(lesser(d, 1.f - d) * (float)F / (k.sr * .03f), 0, 1); }
+            if (dryT) {
+                const float t0 = dryT * ms, t1 = (dryT += n) * ms;
+                if (t0 >= 15.f && t0 < 17.f && t1 >= 17.f) dpos = wrap(cur * F, F);
+                if (t1 < 40.f) f *= t1 < 15.f ? .5f + .5f * cosf(PI1 / 15.f * t1) : t1 < 20.f ? 0 : .5f - .5f * cosf(PI1 * .05f * (t1 - 20.f));
+                else dryT = 0;
             }
+            dry.set(f);
+            if (!dryOn) { dryOn = 1; dpos = cur * F; dryT = 0; dry.a = f; }
+            dgain.to(1.f - gr, .02f, k);
+            f2 y[NB] __attribute__((aligned(16)));
+            const int m = fabs(r) * n > TMP - 8 ? 4 : n;
+            for (int o = 0; o < n; o += m) {
+                const double e = dpos + r * (m - 1), lo = r < 0 ? e : dpos, hi = r < 0 ? dpos : e;
+                const int base = (int)lo - (lo < (int)lo) - 1;
+                const float *s = span(b, base, (int)hi - base + 3), f0 = (float)(dpos - base), rt = r;
+                for (int j = 0; j < m; ++j) {
+                    const float p = f0 + rt * j;
+                    const int i = (int)p;
+                    if (b->channels == 2) y[o + j] = cubic(p - i, ld2(s + 2 * i - 2), ld2(s + 2 * i), ld2(s + 2 * i + 2), ld2(s + 2 * i + 4));
+                    else y[o + j] = dup(cubic(p - i, s[i - 1], s[i], s[i + 1], s[i + 2]));
+                }
+                dpos = wrap(dpos + r * m, F);
+            }
+            gain(y, dry.a, dry.d(n), n);
             tanhblk(y, n);
             tanhblk(x, n);
-            const f2 pg2 = {gA, gB};
-            const float w2 = (1.f + spl * .5f) * .5f;
-            p.set(.5f + w2); q.set(.5f - w2);
-            EACH x[j] = x[j] * p.b + swap(x[j]) * q.b + y[j] * pg2 * (dgain.a + dd * j);
+            const f2 pg = pan(apan, 1);
+            Fade h(pg * dgain.a, pg * dgain.d(n));
+            EACH2 { const f4 a = ld(x + j); st(x + j, a * wa + cross(a) * wb + ld(y + j) * h()); }
         } else {
             dryOn = 0;
             tanhblk(x, n);
-            const float w2 = (1.f + spl * .5f) * .5f, a = .5f + w2, c = .5f - w2;
-            EACH x[j] = x[j] * a + swap(x[j]) * c;
+            EACH2 { const f4 a = ld(x + j); st(x + j, a * wa + cross(a) * wb); }
         }
     } else memset(x, 0, sizeof x);
 
-    {
-        const float a = amp.a * runr.a, d = (amp.b * runr.b - a) / n;
-        EACH x[j] *= a + d * j;
-    }
+    gain(x, amp.a * runr.a, (amp.b * runr.b - amp.a * runr.a) / n, n);
     if (direct) tanhblk(x, n);
 
     {
@@ -413,43 +400,31 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
     if (G[G_binaural] > 0 || binOn) {
         binOn = 1;
         bmix.to(G[G_binaural], .05f, k);
-        const float tk = k.sr / 3920.f, di = 1.f / (tk + 1.f), kk = 1.2566f * tk * di, cc = .3889f * tk * di, wd = spl * .5f + .33f, gg = spl * spl * .16f + .5f;
-        const float pp = pkl.to(pn, .05f, k);
-        const float az[2] = {clip(pp - wd, -1, 1), clip(pp + wd, -1, 1)};
-        f2 nc, fc, ln[NB];
-        float dly[2];
+        const float wd = spl * .5f + .33f, gg = spl * spl * .16f + .5f, pp = pkl.to(pn, .05f, k), az[2] = {clip(pp - wd, -1, 1), clip(pp + wd, -1, 1)};
+        float s[2][NB], nr[2][NB + 1], fr[2][NB], *l[2], *r[2];
+        EACH4 { const f4 a = ld(x + j) * gg, b = ld(x + j + 2) * gg; st(s[0] + j, even(a, b)); st(s[1] + j, odd(a, b)); }
         for (int c = 0; c < 2; ++c) {
-            const float th = fabsf(az[c]) * (PI1 * .5f);
-            nc[c] = sinf(th * -1.2f + 1.1f * PI1) * kk + cc;
-            fc[c] = sinf(th * 1.2f + 1.1f * PI1) * kk + cc;
-            dly[c] = (th + sinf(th)) * .000255f * k.sr + 1.f;
+            ear[c].run(t, s[c], fabsf(az[c]), nr[c], fr[c], k, n);
+            l[c] = az[c] > 0 ? fr[c] : nr[c];
+            r[c] = az[c] > 0 ? nr[c] : fr[c];
         }
-        float fl[2][NB];
-        EACH {
-            f2 i = x[j] * gg, h = hdc(i, (tk - 1.f) * di), f = h * fc + i;
-            ln[j] = bz;
-            bz = h * nc + i;
-            fl[0][j] = f[0]; fl[1][j] = f[1];
-        }
-        for (int c = 0; c < 2; ++c) { bl[c].put(t, fl[c], n); dd[c].set(dly[c]); if (dd[c].a == 0) dd[c].a = dd[c].b; }
-        const float dm = bmix.d(n), d0 = dd[0].d(n), d1 = dd[1].d(n);
-        EACH {
-            const float f0 = bl[0].lin(t + j, dd[0].a + d0 * j), f1 = bl[1].lin(t + j, dd[1].a + d1 * j);
-            f2 y = az[0] > 0 ? (f2){f0, ln[j][0]} : (f2){ln[j][0], f0};
-            y += az[1] > 0 ? (f2){f1, ln[j][1]} : (f2){ln[j][1], f1};
-            x[j] += (y - x[j]) * (bmix.a + dm * j);
+        Fade m(bmix.a, bmix.d(n));
+        EACH4 {
+            const f4 u = ld(l[0] + j) + ld(l[1] + j), v = ld(r[0] + j) + ld(r[1] + j), a = ld(x + j), b = ld(x + j + 2);
+            st(x + j, a + (zlo(u, v) - a) * m());
+            st(x + j + 2, b + (zhi(u, v) - b) * m());
         }
         if (G[G_binaural] <= 0 && bmix.b < 1e-5f) { binOn = 0; bmix.b = 0; }
     }
     t += n;
 
-    const float va = vol.a, dv = vol.d(n);
-    f2 pk = dup(0);
-    EACH {
-        const f2 o = x[j] * (va + dv * j);
-        pk = vmax(pk, ab(o));
-        out[0][j] = o[0]; out[1][j] = o[1];
-        if (tap == 1) x[j] = o;
+    Fade vg(vol.a, vol.d(n));
+    f4 pk = {0, 0, 0, 0};
+    EACH4 {
+        const f4 a = ld(x + j) * vg(), b = ld(x + j + 2) * vg();
+        pk = vmax(pk, vmax(ab(a), ab(b)));
+        st(out[0] + j, even(a, b)); st(out[1] + j, odd(a, b));
+        if (tap == 1) { st(x + j, a); st(x + j + 2, b); }
     }
     if (tap) {
         if (ton && !pt) tl.run(x, n);
@@ -458,6 +433,6 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
     } else for (int c = 2; c < 4; ++c) memset(out[c], 0, n * 4);
     if (mk0 == 0) mk0 = expf(-2.3025851f * k.dt / .12f);
     S0[0] = pos;
-    S0[1] = mL.to(pk[0], .2f, mk0);
-    S0[2] = mR.to(pk[1], .2f, mk0);
+    S0[1] = mL.to(greater(pk[0], pk[2]), .2f, mk0);
+    S0[2] = mR.to(greater(pk[1], pk[3]), .2f, mk0);
 }

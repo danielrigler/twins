@@ -1,7 +1,7 @@
 #pragma once
-#include "dsp.h"
+#include "spiral.h"
 
-enum { F_CRUSH, F_RESO, F_FOLD, F_RING, F_SHAPE, F_DRIVE, F_FUZZ, F_GLITCH, F_TAPE, F_REEL, F_WOB, F_LOSSG, F_CHEW, F_LOSS, F_SUB, F_SUPER, F_SHIM, F_PRISM, F_ROT, F_STCH, F_VIBE, F_DIM, F_HAAS, F_OTT, F_SPIRAL, F_HALO, F_DELAY, F_PLATE, F_BIB, F_CITY, F_WIDTH, F_MONO, F_LIM, NFX };
+enum { F_CRUSH, F_RESO, F_FOLD, F_RING, F_SHAPE, F_DRIVE, F_FUZZ, F_GLITCH, F_WAVES, F_TAPE, F_REEL, F_WOB, F_LOSSG, F_CHEW, F_LOSS, F_SUB, F_SUPER, F_SPEC, F_SHIM, F_PRISM, F_ROT, F_STCH, F_VIBE, F_DIM, F_HAAS, F_OTT, F_SPIRAL, F_HALO, F_DELAY, F_PLATE, F_BIB, F_CITY, F_GALAX, F_WIDTH, F_MONO, F_LIM, NFX };
 
 struct Gate { Ramp r; float age; int on, dirty; };
 
@@ -46,9 +46,8 @@ struct Shift {
                     for (int j = 0; j < m; j += 4) {
                         const f4 p = f0 + R * vj;
                         const i4 k = __builtin_convertvector(p, i4);
-                        const float *y0 = s + k[0], *y1 = s + k[1], *y2 = s + k[2], *y3 = s + k[3];
-                        const f4 u = {y0[0], y1[0], y2[0], y3[0]}, v = {y0[1], y1[1], y2[1], y3[1]};
-                        st(q + j, ld(q + j) + (u + (p - __builtin_convertvector(k, f4)) * (v - u)) * a);
+                        const f4 y = two(ld2(s + k[0]), ld2(s + k[1])), z = two(ld2(s + k[2]), ld2(s + k[3])), u = even(y, z);
+                        st(q + j, ld(q + j) + (u + (p - __builtin_convertvector(k, f4)) * (odd(y, z) - u)) * a);
                         a += 4.f * da;
                         vj += 4.f;
                     }
@@ -86,15 +85,17 @@ struct Fx {
     int way;
 
     struct Crush { Lag rate; Noise1 nr, nm; float cnt, mp; f2 last; Svf lp; } cr;
-    struct Reso { float f[5], dc; double b1[5], b2[5], y1[5], y2[5]; Svf lp; Dc d; Lag cut; } re;
+    struct Reso { float f[5], dc, k[5]; f4 p[2], q[2], u[2], v[2], x[2], y[2]; Svf lp; Dc d; Lag cut; } re;
     struct Fold { Dc d; } fo;
     struct Ring { float p[2]; Osc sw[2]; } ri;
-    struct Drive { Dc d; Svf bp, lm, lr; Noise1 nm; float mp; } dr;
-    struct Fuzz { Pole h, a, s, b, t; f2 env; int sch[2], div[2]; float ff[2]; } fz;
-    struct Glitch { bool on, rev; int cool, left, el; float len, dur, ps, ph; Lag la, lm; Ramp g; } gl;
+    struct { Drive amp; Noise1 nm; float mp; } dr;
+    Fuzz fz;
+    struct Glitch { bool on, rev; int cool, left, el; float len, dur, ps, ph; Lag la; Ramp g; } gl;
+    Waves wv;
+    Spectral<4096, 48> sx;
     struct Dub { f2 x1, y, p, i; };
-    struct TapeS { Dub d; f2 sl, p1, h1, q1, e1, z1, in, w1; Svf b1, b2; };
-    struct Tape { Dub d; TapeS s; f2 last[NB]; Noise1 n[2]; Osc o[2]; Ramp dl[2]; } ta;
+    struct TapeS { Dub d; f2 hy, dk, p1, q1, hb, la; i2 was; Svf b1, b2; };
+    struct Tape { Dub d; TapeS s; f2 g[10]; Lag l[9]; Ramp in, out, hm; float sw[2], nm[2]; f2 dl; } ta;
     struct Reel { Pole p; } rl;
     struct Wob { Osc o1, o2; Noise2 n; Ramp d; float x; } wo;
     struct Loss { Osc a, b; Ramp m; float n; Pole h, l; } lo;
@@ -102,23 +103,23 @@ struct Fx {
     struct Degr { f2 lv, z; i2 up; float ph[4], lf[2], lg[2], ng, h[36]; bool init; Svf pk; f2 hist[NB + 80]; } dg;
     struct Oct { Osc o[2]; float p[2]; Pole lp; Ramp t; } oc[2];
     struct Shim { Svf hp, lp; Shift s[2]; Noise1 nm; Osc o[2]; Ramp d[2]; float mp; f2 fb[NB]; } sh;
-    struct Prism { Svf hp, lp, lg; Shift s[2]; float am; f4 q[NB], z; LagUD en, tr; Lag sl; Osc o[4]; Ramp d[4], g; } pr;
+    struct Prism { Svf hp, air, lo, hi; f2 last, el, eh, ga[3], gb[3]; uint32_t a[3], b[3], on; int left[3]; float w[3], dw[3], fa, sl, pk, z[4], y[4]; Lag lt, lc; LagUD en, li; Osc o[4], v[3]; Ramp g[3], r, l; } pr;
     struct Rot { float p; Ramp c, s; } ro;
-    struct Stch { Svf hp, lp; Osc o; Lag l; Ramp d; } sc;
+    struct Stch { Band f; Osc o; Lag l; Ramp d[2]; } sc;
     struct Vibe { float p, r; Ramp d[2]; } vi;
-    struct Dim { Svf hp, lp; Osc o[2]; Ramp d[3]; } di;
+    struct Dim { Band f; Osc o[2]; Ramp d[3]; } di;
     struct Ott { Svf f[7]; float pw[4]; LagUD g[3]; Lag amt; Ramp a[3]; } ot;
-    struct Spiral { float e1, e2, pk, dec, rat[2], base[2]; int gt[2], hold; bool ff, last, init; Pole a, b; } sp;
+    Spiral sp;
     struct Halo { Pole s1, s2, s3, a, b; Dc da, db; f2 fa[NB], fb[NB]; Osc o; Lag t; Ramp d[4]; } ha;
     struct Delay { Svf hp, lp; f2 fb[NB]; Osc o[4]; Noise1 n1; Noise2 n2, n3, n4; float latch, am; LagUD dk; Lag t[2]; Ramp d[2], b[2], g; } de;
     struct Plate { float fb[NB]; f2 z; Svf hp; Osc o[2]; Noise3 n[2]; Lag md, fz, ser; Ramp d[2], g; } pl;
     struct Rec { f2 z; float dx, dy, am; };
     struct Bib { Rec r; float saw[2], rnd[2]; bool init, dn[2], low; Svf lp, hp; Osc o[2]; Lag md, fz, ser; Ramp d[4], sd[2], sw[2], g; } bi;
-    struct City { float am[2], sl, ns, o1[2][2]; Svf lp; Lag pos, fz, ser; Ramp g, tp[9], gn; bool init; } ci;
+    struct City { float am[2], sl, ns, o1[2][2]; Svf lp; Lag pos, fz, ser; Ramp g, tp[9], gn, er; bool init; } ci;
+    struct Gala { float s[2], x, p, sp; Lag fz, ser, md, pre; Ramp d[2], g, lc, o; f2 zi, zo; } gx;
     struct Mono { Svf s, h, l; } mo;
     struct Lim { f2 slope, level, mx, pm; int pos, i, flips; f2 b[3][512]; } li;
     Ramp wid;
-    Lag widl;
 
     f2 dly[NB];
     Line2<32768> glR, woL;
@@ -128,8 +129,9 @@ struct Fx {
     Line<8192> ocL;
     Line<131072> shL[2];
     Line2<65536> shD;
-    Line<16384> prL;
-    Line<4096> prA[2], prD[4];
+    Line2<16384> prL;
+    Line<1024> prA[4];
+    Line<4096> prD[4];
     Line<1024> stL, diL;
     Line2<512> viL;
     Line<1024> reL;
@@ -137,7 +139,7 @@ struct Fx {
     Line2<131072> spL;
     Line2<131072> hA, hB;
     Line2<262144> deL;
-    Line2<16384> pre[3];
+    Line2<16384> pre[4];
     Line<512> pi1[4];
     Line<1024> pi2[4];
     Line2<8192> pc;
@@ -149,10 +151,18 @@ struct Fx {
     Line<8192> cq[6];
     float cp[262144];
     struct Tight { uint32_t o, m, d; } cl[12][6];
+    Waves::Mem wvL;
+    Spectral<4096, 48>::Mem sxM;
+    Line2<16384> gA, gE;
+    Line2<8192> gB, gF, gG, gI;
+    Line2<4096> gC, gH, gJ;
+    Line2<2048> gK;
+    Line2<1024> gD, gL;
 
     void reset(double sr, int nn) {
         k.sr = sr; k.isr = 1. / sr; k.dt = nn / sr; k.cr = sr / nn; n = nn;
         rng.s = 0x2545F491u ^ (uint32_t)(size_t)this;
+        sx.setup(sxM, rng);
         share = wt.a = wt.b = .5f;
     }
 
@@ -191,6 +201,8 @@ struct Fx {
     void wipe(int id, int blocks) {
         switch (id) {
         case F_GLITCH: SPAN(glR, glR);
+        case F_WAVES: SPAN(wvL, wvL);
+        case F_SPEC: SPAN(sxM.hist, sxM.loud);
         case F_WOB: SPAN(woL, woL);
         case F_TAPE: SPAN(taL, taL);
         case F_LOSSG: SPAN(loL, loL);
@@ -207,6 +219,7 @@ struct Fx {
         case F_PLATE: if (blocks > 1000) zero(pre[0]); SPAN(pi1, pb);
         case F_BIB: if (blocks > 1000) zero(pre[1]); SPAN(bt, bW);
         case F_CITY: if (blocks > 1000) zero(pre[2]); SPAN(cE, cp);
+        case F_GALAX: if (blocks > 1000) zero(pre[3]); SPAN(gA, gL);
         default: gate[id].dirty = 0;
         }
     }
@@ -219,6 +232,8 @@ struct Fx {
         case F_DRIVE: zero(dr); break;
         case F_FUZZ: zero(fz); break;
         case F_GLITCH: zero(gl); break;
+        case F_WAVES: zero(wv); break;
+        case F_SPEC: sx.fresh(); break;
         case F_TAPE: zero(ta); break;
         case F_REEL: zero(rl); break;
         case F_WOB: zero(wo); break;
@@ -239,6 +254,7 @@ struct Fx {
         case F_PLATE: zero(pl); break;
         case F_BIB: zero(bi); break;
         case F_CITY: zero(ci); break;
+        case F_GALAX: zero(gx); break;
         case F_MONO: zero(mo); break;
         case F_LIM: zero(li); break;
         }
@@ -247,14 +263,14 @@ struct Fx {
     void keep(float a, float b) { ga *= a; gb *= b; }
     void mix(int id, f2* x, const f2* w) {
         const Ramp& r = gate[id].r;
-        const float a = r.a, d = r.d(n);
+        const float d = r.d(n);
         keep(1.f - r.a, 1.f - r.b);
-        EACH x[j] += (w[j] - x[j]) * (a + d * j);
+        blend(x, w, 1.f - r.a, -d, r.a, d, n);
     }
     void eqp(f2* x, const f2* w, float a, float b) {
         const float h = PI1 * .5f, c0 = cosf(a * h), c1 = cosf(b * h), s0 = sinf(a * h), dc = (c1 - c0) / n, ds = (sinf(b * h) - s0) / n;
         keep(c0, c1);
-        EACH x[j] = x[j] * (c0 + dc * j) + w[j] * (s0 + ds * j);
+        blend(x, w, c0, dc, s0, ds, n);
     }
     void eqp(int id, f2* x, const f2* w) { eqp(x, w, gate[id].r.a, gate[id].r.b); }
 
@@ -266,6 +282,8 @@ struct Fx {
     void drive(f2* x);
     void fuzz(f2* x);
     void glitch(f2* x);
+    void waves(f2* x);
+    void spectral(f2* x);
     void tape(f2* x);
     void reel(f2* x);
     void wobble(f2* x);
@@ -288,6 +306,7 @@ struct Fx {
     void plate(f2* x, float mix);
     void bib(f2* x, float mix);
     void city(f2* x, float mix);
+    void galactic(f2* x, float mix);
     void width(f2* x);
     void monobass(f2* x);
     void limit(f2* x);

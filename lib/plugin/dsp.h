@@ -18,11 +18,14 @@ typedef float f2 __attribute__((vector_size(8)));
 typedef int32_t i2 __attribute__((vector_size(8)));
 typedef float f4 __attribute__((vector_size(16)));
 typedef int32_t i4 __attribute__((vector_size(16)));
+typedef int64_t l1 __attribute__((vector_size(8)));
+typedef int64_t l2 __attribute__((vector_size(16)));
 typedef float u4 __attribute__((vector_size(16), aligned(4), may_alias));
 typedef float u2 __attribute__((vector_size(8), aligned(4), may_alias));
 
 #define EACH for (int j = 0; j < n; ++j)
 #define EACH4 for (int j = 0; j < n; j += 4)
+#define EACH2 for (int j = 0; j < n; j += 2)
 #define INL __attribute__((always_inline)) static inline
 
 static const int NB = 64;
@@ -34,6 +37,24 @@ INL float greater(float a, float b) { return a > b ? a : b; }
 INL f4 ld(const float* p) { return *(const u4*)p; }
 INL void st(float* p, f4 v) { *(u4*)p = v; }
 INL f2 ld2(const float* p) { return *(const u2*)p; }
+INL f4 ld(const f2* p) { return *(const u4*)p; }
+INL void st(f2* p, f4 v) { *(u4*)p = v; }
+INL f4 two(f2 a, f2 b) {
+#ifdef __arm__
+    union { f2 h[2]; f4 v; } u;
+    u.h[0] = a; u.h[1] = b;
+    return u.v;
+#else
+    return (f4)(l2){((l1)a)[0], ((l1)b)[0]};
+#endif
+}
+INL f2 lower(f4 v) { return (f2){v[0], v[1]}; }
+INL f2 upper(f4 v) { return (f2){v[2], v[3]}; }
+INL f4 zlo(f4 a, f4 b) { return __builtin_shuffle(a, b, (i4){0, 4, 1, 5}); }
+INL f4 zhi(f4 a, f4 b) { return __builtin_shuffle(a, b, (i4){2, 6, 3, 7}); }
+INL f4 cross(f4 v) { return __builtin_shuffle(v, (i4){1, 0, 3, 2}); }
+INL f4 even(f4 a, f4 b) { return __builtin_shuffle(a, b, (i4){0, 2, 4, 6}); }
+INL f4 odd(f4 a, f4 b) { return __builtin_shuffle(a, b, (i4){1, 3, 5, 7}); }
 INL f2 ab(f2 v) { return (f2)((i2)v & 0x7fffffff); }
 INL f4 ab(f4 v) { return (f4)((i4)v & 0x7fffffff); }
 template <class V> INL V vmin(V a, V b) { return a < b ? a : b; }
@@ -47,11 +68,11 @@ INL float sum(f2 v) { return v[0] + v[1]; }
 template <class V> INL V csoft(V v) { V c = clip(v, 1.f); return c * (1.5f - 0.5f * c * c); }
 
 INL f4 sin1(f4 t) {
-    f4 r = t - (__builtin_convertvector(__builtin_convertvector(t + 4096.5f, i4), f4) - 4096.f), a = ab(r);
+    f4 r = t - __builtin_convertvector(__builtin_convertvector(t + 4096.5f, i4) - 4096, f4), a = ab(r);
     f4 h = {.25f, .25f, .25f, .25f};
     a = a > h ? .5f - a : a;
     f4 z = a * a, y = a * (6.2831853f + z * (-41.341702f + z * (81.605249f + z * (-76.70586f + z * 39.5f))));
-    return (f4)((i4)y | ((i4)r & (int32_t)0x80000000));
+    return (f4)((i4)y ^ ((i4)r & (int32_t)0x80000000));
 }
 
 INL f4 tanh4(f4 x) {
@@ -92,6 +113,34 @@ template <class T> struct Keep : T {
     explicit Keep(T& x) : T(x), ref(x) {}
     ~Keep() { ref = *this; }
 };
+
+struct Fade {
+    f4 v, d;
+    Fade(f2 a, f2 s) : v(two(a, a + s)), d(two(s + s, s + s)) {}
+    Fade(float a, float s) : Fade((f2){a, a}, (f2){s, s}) {}
+    __attribute__((always_inline)) inline f4 operator()() { const f4 r = v; v += d; return r; }
+};
+
+INL void gain(f2* x, float a, float d, int n) {
+    Fade g(a, d);
+    EACH2 st(x + j, ld(x + j) * g());
+}
+INL void blend(f2* x, const f2* w, float a, float da, float b, float db, int n) {
+    Fade g(a, da), h(b, db);
+    EACH2 st(x + j, ld(x + j) * g() + ld(w + j) * h());
+}
+INL void lay(f2* x, const float* y, f2 a, f2 d, int n) {
+    Fade g(a, d);
+    EACH4 { const f4 v = ld(y + j); st(x + j, ld(x + j) + zlo(v, v) * g()); st(x + j + 2, ld(x + j + 2) + zhi(v, v) * g()); }
+}
+
+INL void lay(f2* x, const float* l, const float* r, f2 a, f2 d, int n) {
+    Fade g(a, d);
+    EACH4 { const f4 u = ld(l + j), v = ld(r + j); st(x + j, ld(x + j) + zlo(u, v) * g()); st(x + j + 2, ld(x + j + 2) + zhi(u, v) * g()); }
+}
+INL void unweave(const f2* x, float* l, float* r, float g, int n) {
+    EACH4 { const f4 a = ld(x + j) * g, b = ld(x + j + 2) * g; st(l + j, even(a, b)); st(r + j, odd(a, b)); }
+}
 
 struct Clk { float sr, isr, dt, cr; };
 
@@ -162,12 +211,12 @@ struct Osc {
 };
 
 INL float cubic(float x, float a, float b, float c, float d) {
-    float c1 = .5f * (c - a), c2 = a - 2.5f * b + 2.f * c - .5f * d, c3 = .5f * (d - a) + 1.5f * (b - c);
-    return ((c3 * x + c2) * x + c1) * x + b;
+    const float t = c - b, u = c - a, v = (d - a) - 3.f * t;
+    return b + .5f * x * (u + x * ((t + t - u - v) + x * v));
 }
 template <class X, class V> INL V cubic(X x, V a, V b, V c, V d) {
-    V c1 = .5f * (c - a), c2 = a - 2.5f * b + 2.f * c - .5f * d, c3 = .5f * (d - a) + 1.5f * (b - c);
-    return ((c3 * x + c2) * x + c1) * x + b;
+    const V t = c - b, u = c - a, v = (d - a) - 3.f * t;
+    return b + .5f * x * (u + x * ((t + t - u - v) + x * v));
 }
 
 inline float Noise3::to(float f, Rnd& r, const Clk& k) {
@@ -223,6 +272,20 @@ struct Svf {
     }
     inline f2 operator()(f2 x) {
         const f2 y = (c1 * z1 + c2 * z2) + d * x, t = (k1 * z1 - p * z2) + p * x;
+        z2 = (p * z1 + k2 * z2) + r * x;
+        z1 = t;
+        return y;
+    }
+};
+
+struct Duo {
+    Svf &a, &b;
+    f4 z1, z2, c1, c2, d, k1, p, k2, r;
+    static f4 two(float x, float y) { return (f4){x, x, y, y}; }
+    Duo(Svf& u, Svf& v) : a(u), b(v), z1{u.z1[0], u.z1[1], v.z1[0], v.z1[1]}, z2{u.z2[0], u.z2[1], v.z2[0], v.z2[1]}, c1(two(u.c1, v.c1)), c2(two(u.c2, v.c2)), d(two(u.d, v.d)), k1(two(u.k1, v.k1)), p(two(u.p, v.p)), k2(two(u.k2, v.k2)), r(two(u.r, v.r)) {}
+    ~Duo() { a.z1 = (f2){z1[0], z1[1]}; a.z2 = (f2){z2[0], z2[1]}; b.z1 = (f2){z1[2], z1[3]}; b.z2 = (f2){z2[2], z2[3]}; }
+    __attribute__((always_inline)) inline f4 operator()(f4 x) {
+        const f4 y = (c1 * z1 + c2 * z2) + d * x, t = (k1 * z1 - p * z2) + p * x;
         z2 = (p * z1 + k2 * z2) + r * x;
         z1 = t;
         return y;
@@ -333,6 +396,28 @@ struct Tone {
     void run(f2* x, int n) { if (t.on) t.run(x, n); if (f.on) f.run(x, n); }
 };
 
+struct Band {
+    f2 z1, z2, c1, c2, d, k1, p, k2, r;
+    float last, hz, lz;
+    void set(float h, float l, const Clk& c) {
+        if (h == hz && l == lz) return;
+        Svf a = {}, b = {};
+        hz = h; lz = l;
+        a.hp(h, c); b.lp(l, c);
+        c1 = (f2){a.c1, b.c1}; c2 = (f2){a.c2, b.c2}; d = (f2){a.d, b.d}; k1 = (f2){a.k1, b.k1}; p = (f2){a.p, b.p}; k2 = (f2){a.k2, b.k2}; r = (f2){a.r, b.r};
+    }
+    void run(const f2* x, float* o, int n) {
+        Keep<Band> s(*this);
+        EACH {
+            const f2 i = {sum(x[j]) * .5f, s.last}, y = (s.c1 * s.z1 + s.c2 * s.z2) + s.d * i, t = (s.k1 * s.z1 - s.p * s.z2) + s.p * i;
+            s.z2 = (s.p * s.z1 + s.k2 * s.z2) + s.r * i;
+            s.z1 = t;
+            s.last = y[0];
+            o[j] = y[1];
+        }
+    }
+};
+
 struct Pole {
     f2 y;
     inline f2 operator()(f2 x, float a) { return y = (1.f - a) * x + a * y; }
@@ -342,6 +427,10 @@ struct Dc {
     f2 x1, y;
     inline f2 operator()(f2 x, float a) { y = (x - x1) + a * y; x1 = x; return y; }
 };
+
+INL int still(float f, float d, int n) {
+    return d == 0 ? n : (int)lesser(((d > 0) - f) / d, n) & ~3;
+}
 
 template <int SZ> struct Line {
     float b[SZ + NB];
@@ -353,11 +442,6 @@ template <int SZ> struct Line {
     float* at(uint32_t t) { return b + (t & (SZ - 1)); }
     void seal(uint32_t t, int n) { const uint32_t w = t & (SZ - 1); if (w < (uint32_t)NB) memcpy(b + SZ + w, b + w, n * 4); }
     const float* get(uint32_t t, uint32_t d) const { return b + ((t - d) & (SZ - 1)); }
-    inline f2 cub(uint32_t t, f2 d) const {
-        const uint32_t i = (uint32_t)d[0], h = (uint32_t)d[1];
-        const float *p = b + ((t - i - 2) & (SZ - 1)), *q = b + ((t - h - 2) & (SZ - 1));
-        return cubic(d - (f2){(float)i, (float)h}, (f2){p[3], q[3]}, (f2){p[2], q[2]}, (f2){p[1], q[1]}, (f2){p[0], q[0]});
-    }
     inline float lin(uint32_t t, float d) const {
         uint32_t i = (uint32_t)d;
         const float *p = b + ((t - i - 1) & (SZ - 1));
@@ -367,6 +451,56 @@ template <int SZ> struct Line {
         uint32_t i = (uint32_t)d;
         const float* p = b + ((t - i - 2) & (SZ - 1));
         return cubic(d - i, p[3], p[2], p[1], p[0]);
+    }
+    inline f4 pick(uint32_t t, f4 d) const {
+        const i4 i = __builtin_convertvector(d, i4), a = ((int)t + (i4){0, 1, 2, 3} - i - 1) & (SZ - 1);
+        const f4 u = two(ld2(b + a[0]), ld2(b + a[1])), v = two(ld2(b + a[2]), ld2(b + a[3])), p = odd(u, v);
+        return p + (d - __builtin_convertvector(i, f4)) * (even(u, v) - p);
+    }
+    template <bool C> void sweep(uint32_t t, const Ramp& r, float* o, int n) const {
+        const float a = r.a, d = r.d(n);
+        const f4 v = d * (f4){0, 1, 2, 3};
+        for (int j = 0; j < n; j += 4) {
+            const float x = a + d * j;
+            const int i = (int)x, z = (t + j - i - 1 - C) & (SZ - 1), e = j + sc_min(still(x - i, d, n - j), (SZ + NB - 1 - 2 * C - z) & ~3);
+            const float* p = b + z;
+            f4 f = x - i + v;
+            for (; j < e; j += 4, p += 4, f += 4 * d) {
+                const f4 u = ld(p), w = ld(p + 1);
+                st(o + j, C ? cubic(f, ld(p + 3), ld(p + 2), w, u) : w + f * (u - w));
+            }
+            if (j < n) for (int k = j; k < j + 4; ++k) o[k] = C ? cub(t + k, a + d * k) : lin(t + k, a + d * k);
+        }
+    }
+};
+
+struct Ear {
+    float x, y, z;
+    Ramp near, far, d;
+    Line<256> l;
+    void run(uint32_t t, const float* in, float w, float* nr, float* fr, const Clk& k, int n) {
+        const float tk = k.sr / 3920.f, di = 1.f / (tk + 1.f), kk = 1.2566f * tk * di, cc = .3889f * tk * di, c = (tk - 1.f) * di, c2 = c * c;
+        const f4 s = sin1((f4){.55f - w * .3f, .55f + w * .3f, w * .25f, 0}), cv = {c, c2, c2 * c, c2 * c2}, jv = {0, 1, 2, 3}, no = {0, 0, 0, 0};
+        near.set(s[0] * kk + cc);
+        far.set(s[1] * kk + cc);
+        d.set((w * (PI1 * .5f) + s[2]) * .000255f * k.sr + 1.f);
+        if (d.a == 0) { near.a = near.b; far.a = far.b; d.a = d.b; }
+        const float dn = near.d(n), df = far.d(n);
+        f4 i = {0, 0, 0, x}, h = {0, 0, 0, y};
+        nr[0] = z;
+        EACH4 {
+            const f4 p = jv + (float)j, q = i;
+            i = ld(in + j);
+            f4 v = i - __builtin_shuffle(q, i, (i4){3, 4, 5, 6});
+            v += c * __builtin_shuffle(no, v, (i4){3, 4, 5, 6});
+            v += c2 * __builtin_shuffle(no, v, (i4){2, 3, 4, 5});
+            h = v + cv * h[3];
+            st(nr + 1 + j, h * (near.a + dn * p) + i);
+            st(fr + j, h * (far.a + df * p) + i);
+        }
+        x = i[3]; y = h[3]; z = nr[n];
+        l.put(t, fr, n);
+        l.sweep<false>(t, d, fr, n);
     }
 };
 
@@ -394,9 +528,29 @@ template <int SZ> struct Line2 {
         const f2* p = b + ((t - i - 1) & (SZ - 1));
         return p[1] + (d - i) * (p[0] - p[1]);
     }
-    inline f2 cub(uint32_t t, float d) const {
-        uint32_t i = (uint32_t)d;
-        const f2* p = b + ((t - i - 2) & (SZ - 1));
-        return cubic(d - i, p[3], p[2], p[1], p[0]);
+    inline void pick(uint32_t t, f4 d, f4& u, f4& v) const {
+        const i4 i = __builtin_convertvector(d, i4), a = ((int)t + (i4){0, 1, 2, 3} - i - 1) & (SZ - 1);
+        const f4 f = d - __builtin_convertvector(i, f4), p = ld(b + a[0]), q = ld(b + a[1]), r = ld(b + a[2]), s = ld(b + a[3]);
+        const f4 x = two(upper(p), upper(q)), y = two(upper(r), upper(s));
+        u = x + zlo(f, f) * (two(lower(p), lower(q)) - x);
+        v = y + zhi(f, f) * (two(lower(r), lower(s)) - y);
+    }
+    template <bool C> void sweep(uint32_t t, const Ramp& l, const Ramp& r, f2* o, int n) const {
+        const f2 a = {l.a, r.a}, d = {l.d(n), r.d(n)};
+        const f4 v = two(dup(0), d), d2 = 2.f * two(d, d);
+        for (int j = 0; j < n; j += 4) {
+            const f2 x = a + d * (float)j;
+            const int i = (int)x[0], h = (int)x[1], y0 = (t + j - i - 1 - C) & (SZ - 1), y1 = (t + j - h - 1 - C) & (SZ - 1);
+            const int e = j + sc_min(sc_min(still(x[0] - i, d[0], n - j), still(x[1] - h, d[1], n - j)), (SZ + NB - 1 - 2 * C - sc_max(y0, y1)) & ~3);
+            const float *p = (const float*)(b + y0), *q = (const float*)(b + y1);
+            const f2 y = x - (f2){(float)i, (float)h};
+            f4 f = two(y, y) + v;
+            const i4 m = {0, 5, 2, 7};
+            for (; j < e; j += 2, p += 4, q += 4, f += d2) {
+                const f4 u = __builtin_shuffle(ld(p), ld(q), m), w = __builtin_shuffle(ld(p + 2), ld(q + 2), m);
+                st((float*)(o + j), C ? cubic(f, __builtin_shuffle(ld(p + 6), ld(q + 6), m), __builtin_shuffle(ld(p + 4), ld(q + 4), m), w, u) : w + f * (u - w));
+            }
+            if (j < n) for (int k = j; k < j + 4; ++k) o[k] = C ? cub(t + k, a + d * (float)k) : lin(t + k, a + d * (float)k);
+        }
     }
 };

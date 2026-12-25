@@ -2,10 +2,6 @@
 #include "fx.h"
 
 INL float mix01(float x) { return clip(x, 0, 1); }
-INL f2 soft(f2 y) {
-    const f2 q = ab(y), h = {.5f, .5f};
-    return q <= .5f ? y : y * (q - .25f) / (vmax(q, h) * vmax(q, h));
-}
 INL float follow(const float* x, float y, float up, float dn, const Clk& k, int n) {
     const float u = expf(-2.3025851f * k.dt / up), d = expf(-2.3025851f * k.dt / dn);
     EACH { const float a = fabsf(x[j]); y = a + (y - a) * (a < y ? d : u); }
@@ -52,22 +48,34 @@ void Fx::crush(f2* x) {
 void Fx::reso(f2* x) {
     if (!open(F_RESO, G[G_resonator_mix])) return;
     const float dc = G[G_resonator_decay];
-    float m[NB], o[NB] = {};
+    float m[NB], o[NB];
     EACH m[j] = sum(x[j]) * .15f;
     EACH4 st(m + j, tanh4(ld(m + j)));
     for (int i = 0; i < 5; ++i) {
-        const float f = G[G_resonator_f1 + i], a = .5f * (1.f - .1f * i);
-        if (f != re.f[i] || dc != re.dc) {
-            const double R = exp(-6.907755279 / (dc * k.sr));
-            re.f[i] = f;
-            re.b1[i] = 4 * R * R * cos(6.283185307 * f * k.isr) / (1 + R * R);
-            re.b2[i] = -R * R;
+        const float f = G[G_resonator_f1 + i];
+        if (f == re.f[i] && dc == re.dc) continue;
+        const int h = i >> 2, c = i & 3;
+        const double R = exp(-6.907755279 / (dc * k.sr)), p = 2 * R * R * cos(6.283185307 * f * k.isr) / (1 + R * R), q = sqrt(R * R - p * p), a = .5 - .05 * i;
+        const float y2 = re.q[h][c] > 0 ? re.y[h][c] / re.q[h][c] : 0, y1 = re.x[h][c] + (1.f - re.p[h][c]) * y2;
+        re.f[i] = f;
+        re.p[h][c] = 1 - p; re.q[h][c] = q;
+        re.y[h][c] = y2 * q; re.x[h][c] = y1 - p * y2;
+        re.u[h][c] = a * (1 + 1 / (R * R)); re.v[h][c] = a * (R * R - 1) / (R * R) * p / q;
+        re.k[i] = -a / (R * R);
+    }
+    {
+        Keep<Reso> r(re);
+        const float d = r.k[0] + r.k[1] + r.k[2] + r.k[3] + r.k[4];
+        EACH {
+            f4 s = {0, 0, 0, 0};
+            for (int h = 0; h < 2; ++h) {
+                const f4 x = r.x[h] - (r.x[h] * r.p[h] + r.y[h] * r.q[h] - m[j]);
+                r.y[h] += r.x[h] * r.q[h] - r.y[h] * r.p[h];
+                r.x[h] = x;
+                s += x * r.u[h] + r.y[h] * r.v[h];
+            }
+            o[j] = sum(lower(s) + upper(s)) + m[j] * d;
         }
-        double y1 = re.y1[i], y2 = re.y2[i];
-        const double b1 = re.b1[i], b2 = re.b2[i];
-        EACH { const double y = m[j] + b1 * y1 + b2 * y2; o[j] += (float)(y - y2) * a; y2 = y1; y1 = y; }
-        re.y1[i] = y1;
-        re.y2[i] = y2;
     }
     re.dc = dc;
     re.lp.rlp(clip(re.cut.to(G[G_resonator_tone], .1f, k), 20, 20000), .5f, k);
@@ -121,19 +129,9 @@ void Fx::shape(f2* x) {
 
 void Fx::drive(f2* x) {
     if (!open(F_DRIVE, G[G_analogdrive_mix])) return;
-    const float m = mixmod(dr.nm, G[G_analogdrive_mod]), d = G[G_analogdrive_drive], tn = G[G_analogdrive_tone], md = mix01(G[G_analogdrive_mode]) * (PI1 * .5f);
-    const float pg = powf(100.f, d), g = powf(.12f, d), cm = cosf(md) * g, sm = sinf(md) * g;
-    dr.lr.lp(400.f * powf(37.5f, tn), k);
-    dr.bp.bp(800.f * powf(9.375f, tn), 1.5f, k);
-    dr.lm.lp(6000, k);
-    f2 w[NB], v[NB];
-    EACH v[j] = x[j] * pg + .1f;
-    tanhblk(v, n);
-    {
-        Keep<Dc> dc(dr.d);
-        Keep<Svf> bp(dr.bp), lm(dr.lm), lr(dr.lr);
-        EACH w[j] = lm(bp(dc(v[j], .995f))) * cm + lr(clip(x[j] * pg, .7f)) * sm;
-    }
+    const float m = mixmod(dr.nm, G[G_analogdrive_mod]);
+    f2 w[NB];
+    dr.amp.run(x, w, {G[G_analogdrive_drive], G[G_analogdrive_tone], G[G_analogdrive_mode]}, k, n);
     const Ramp& r = gate[F_DRIVE].r;
     eqp(x, w, mix01(r.a * dr.mp), mix01(r.b * m));
     dr.mp = m;
@@ -141,24 +139,9 @@ void Fx::drive(f2* x) {
 
 void Fx::fuzz(f2* x) {
     if (!open(F_FUZZ, G[G_fuzz_mix])) return;
-    const float g = G[G_fuzz_gain] * 40.f + 8.f, oc = G[G_fuzz_octave], tn = (G[G_fuzz_tone] - .5f) * 2.2f;
-    const float up = expf(-6.9077553f / (.006904f * k.sr)), dn = expf(-6.9077553f / (.348f * k.sr));
     f2 w[NB];
-    Keep<Fuzz> s(fz);
-    EACH {
-        const f2 a = csoft(s.a(csoft((x[j] - s.h(x[j], .987f)) * 16.f + .12f) - .179136f, .425f) * g);
-        const f2 v = ab(a);
-        s.env = v + (v > s.env ? dup(up) : dup(dn)) * (s.env - v);
-        const f2 l = s.s(a, .985f);
-        for (int c = 0; c < 2; ++c) {
-            if (s.sch[c]) { if (l[c] < -.02f) s.sch[c] = 0; }
-            else if (l[c] > .02f) { s.sch[c] = 1; if (++s.div[c] >= 2) { s.div[c] = 0; s.ff[c] = 1.f - s.ff[c]; } }
-        }
-        const f2 sq = {s.ff[0] * 2.f - 1.f, s.ff[1] * 2.f - 1.f}, e = s.env > .004f ? s.env : dup(0);
-        const f2 b = s.b(csoft(sq * e * 4.f), .65f);
-        w[j] = clip((((a - s.t(a, .65245f)) * tn + a) * (1.f - oc) + b * oc) * .06f, 1);
-    }
-    mix(F_FUZZ, x, w);
+    fz.run(x, w, {G[G_fuzz_gain], G[G_fuzz_bias], G[G_fuzz_octave], G[G_fuzz_up], G[G_fuzz_tone]}, k, n);
+    eqp(F_FUZZ, x, w);
 }
 
 void Fx::glitch(f2* x) {
@@ -206,7 +189,7 @@ void Fx::glitch(f2* x) {
     if (gl.on && (gl.left -= n) <= 0) gl.on = false;
 }
 
-struct DubK { float c, r, m, a, b, d, e, g; };
+struct DubK { float c, r, m, a, b, d, e, g, o; };
 static DubK dubk(float f, float amt, float k1, float k2) {
     DubK q;
     q.c = 1.f - f;
@@ -217,66 +200,122 @@ static DubK dubk(float f, float amt, float k1, float k2) {
     q.d = .0024453558f * u * u; q.e = .22559948f * u;
     q.r = k2 / k1;
     const float s = amt * .0094440783f * k1 * q.c * f;
-    q.a *= s; q.b *= s; q.g *= s;
+    q.a *= s; q.b *= s; q.g *= s; q.o = 1.0019689f * s;
     return q;
+}
+
+static const float kGold[10] = {46.978714f, 29.034442f, 17.944272f, 11.09017f, 6.854102f, 4.236068f, 2.618034f, 1.618034f, 1.f, 1.f};
+
+void Fx::waves(f2* x) {
+    if (!open(F_WAVES, G[G_ws_mix])) return;
+    f2 w[NB];
+    wv.run(wvL, t, x, w, {G[G_ws_size], G[G_ws_repeat], G[G_ws_shuffle], G[G_ws_flip], G[G_ws_pitch], G[G_ws_skip], G[G_ws_melt], G[G_ws_grit], G + G_glitch_r1}, rng, k, n);
+    mix(F_WAVES, x, w);
+}
+
+void Fx::spectral(f2* x) {
+    if (!open(F_SPEC, G[G_spec_mix], .11f)) return;
+    f2 w[NB] __attribute__((aligned(16)));
+    sx.run(sxM, t, x, w, {G[G_spec_blur], G[G_spec_thin], G[G_spec_scatter], G[G_spec_freeze] > 0}, rng, n);
+    eqp(F_SPEC, x, w);
 }
 
 void Fx::tape(f2* x) {
     if (!open(F_TAPE, G[G_tape_mix], .005f)) return;
-    const float os = k.sr / 44100.f, sh = .596f, g = .6309573f, fd = .046656f * .0011338f * k.sr, fh = .064f * 140.37f, ob = .647214625f * 19600.f * k.isr;
-    const float sa = 1.2f / 2.25f * .0094440783f * 2.848f * 2.25f, f1 = (1.f - sh) / os, f3 = sh / os;
-    static DubK A, B;
-    static float ks = 0;
-    if (ks != k.sr) { ks = k.sr; A = dubk(f1, 1.2f / 2.25f, 2.848f * 2.25f, 1.152f * 2.25f); B = dubk(f3, -.8f * g, 2.628f / g, 1.372f / g); }
-    const float A1 = sa * A.c * f1 * 1.0019689f, B1 = -.8f * g * .0094440783f * (2.628f / g) * B.c * f3 * 1.0019689f;
-    auto dub = [](Dub& s, const DubK& q, float one, f2 v) {
+    float p[9];
+    for (int i = 0; i < 9; ++i) p[i] = ta.l[i].to(G[G_tp_in + i], .1f, k);
+    const float os = k.sr / 44100.f, sh = clip(p[2], .02f, .98f), f1 = (1.f - sh) / os, f3 = sh / os;
+    const DubK A = dubk(f1, p[1] * 2.f, 2.848f, 1.152f), B = dubk(f3, greater(p[1] * 2.f - 2.f, -1.f), 2.628f, 1.372f);
+    auto dub = [](Dub& s, const DubK& q, f2 v) {
         s.y = (v - s.x1) + q.c * s.y;
         s.x1 = v;
         const f2 h = clip(s.p * q.r + s.y, q.m), m = ab(h);
         s.p = s.y;
-        s.i = (m * (m * (m * q.a + q.b) + q.g) + one) / (m * (m * q.d + q.e) + 1.f) + q.c * s.i;
+        s.i = (m * (m * (m * q.a + q.b) + q.g) + q.o) / (m * (m * q.d + q.e) + 1.f) + q.c * s.i;
         return h * s.i + v;
     };
-    f2 w[NB];
+    f2 v[NB], w[NB];
+    ta.in.set(p[0]);
+    ta.out.set(p[8]);
+    ta.hm.set(p[6] * .5f);
+    if (ta.in.a == 0) { ta.hm.a = ta.hm.b; ta.in.a = p[0]; ta.out.a = p[8]; ta.nm[0] = ta.nm[1] = .5f; ta.sw[0] = ta.sw[1] = .5f; ta.dl = dup(1); }
     {
         Keep<Dub> d(ta.d);
-        EACH w[j] = dub(d, A, A1, x[j]);
+        const float a = ta.in.a, da = ta.in.d(n);
+        EACH w[j] = dub(d, A, x[j] * (a + da * j));
     }
     taL.put(t, w, n);
-    for (int c = 0; c < 2; ++c) {
-        const float f = ta.n[c].to(fh * .5f, rng, k) * fh * .37f + fh * .61f;
-        ta.dl[c].set(greater(fd + fd * sinf(TAU * (ta.o[c].to(f, k) + .5f)), 1));
-        if (ta.dl[c].a == 0) ta.dl[c].a = ta.dl[c].b;
+    const float d2 = p[3] * p[3], fd = d2 * d2 * d2 * 50.f * os, fs = p[4] * p[4] * p[4] * .0031830989f / os;
+    for (int o = 0; o < n; o += 8) {
+        const f4 s = sin1((f4){fold01(ta.sw[0] + ta.nm[0] * fs * 8), fold01(ta.sw[1] + ta.nm[1] * fs * 8), 0, 0});
+        const f2 a = ta.dl, b = ta.dl = vmax(lower(s) * fd + fd, dup(1));
+        taL.sweep<true>(t + o, {a[0], b[0]}, {a[1], b[1]}, v + o, 8);
+        for (int c = 0; c < 2; ++c) if ((ta.sw[c] += ta.nm[c] * fs * 8) > 1.f) {
+            ta.sw[c] -= 1.f;
+            const float r = sinf(TAU * ta.sw[1 - c] + ta.nm[1 - c]), a = rng.r(.24f, .98f), b = rng.r(.24f, .98f);
+            ta.nm[c] = fabsf(a - r) < fabsf(b - r) ? a : b;
+        }
     }
-    ta.s.b1.bp(60, 1.618f, k);
-    ta.s.b2.bp(56.25f, 1.618f, k);
-    const Ramp2 dl(ta.dl[0], ta.dl[1], n);
-    const float kq = -2.0286058e-6f / (os * os * os), bg = .02178f / os;
+    const float bias = p[5] * 2.f - 1.f;
+    if (fabsf(bias) > .001f) {
+        const float b2 = bias * bias, un = bias < 0 ? b2 * b2 * .25f / os : 0, iu = un > 1e-9f ? 1.f / un : 1e9f, ov = (bias < 0 ? 1.f : (1.f - bias) * (1.f - bias) * (1.f - bias)) / os;
+        f2 m = dup(0), g0 = ta.g[8];
+        for (int i = 0; i < 8; ++i) m = vmax(m, ab(v[0] - ta.g[i]));
+        EACH { m = vmax(m, ab(v[j] - g0)); g0 = v[j] * .975f; }
+        if (un > 0 || ov < m[0] || ov < m[1]) {
+            f4 g[5], th[5], o[5];
+            memcpy(g, ta.g, sizeof g);
+            for (int i = 0; i < 5; ++i) { const float a = ov * kGold[2 * i], b = ov * kGold[2 * i + 1]; th[i] = (f4){a, a, b, b}; o[i] = th[i]; }
+            const f4 one = {1, 1, 1, 1};
+            for (int s = 0; s < n + 8; ++s) {
+                const f2 x = v[sc_min(s, n - 1)];
+                for (int i = 4; i >= 0; --i) {
+                    const f4 in = i ? (f4){o[i - 1][2], o[i - 1][3], o[i][0], o[i][1]} : (f4){x[0], x[1], o[0][0], o[0][1]}, q = g[i] * 1.025641f, e = in - q;
+                    o[i] = vmax(g[i] - th[i], vmin(g[i] + th[i], q + e * vmin(ab(e) * iu, one)));
+                    const i4 a = {s - 2 * i, s - 2 * i, s - 2 * i - 1, s - 2 * i - 1};
+                    g[i] = (a >= 0) & (a < n) ? o[i] * .975f : g[i];
+                }
+                if (s >= 8) v[s - 8] = (f2){o[4][0], o[4][1]};
+            }
+            memcpy(ta.g, g, sizeof g);
+        } else for (int i = 0; i < 9; ++i) ta.g[i] = g0;
+    } else for (int i = 0; i < 9; ++i) ta.g[i] = v[n - 1] * .975f;
+    ta.s.b1.bp(p[7], 1.618034f, k);
+    ta.s.b2.bp(p[7] * .9375f, 1.618034f, k);
+    const float dr = p[6] * .1f / os, hm = ta.hm.a, hd = ta.hm.d(n), cu = .0618f / sqrtf(os), oa = ta.out.a, od = ta.out.d(n);
     {
         Keep<TapeS> z(ta.s);
-        const f2 vo = dup(ob), cap = dup(3.7037037f), k0 = dup(.1f), k1 = dup(.999999f);
+        const f2 one = dup(1), hy = dup(.011449f);
         EACH {
-            z.sl += vmax(-vo, vmin(vo, taL.cub(t + j, dl[j]) - z.sl));
-            f2 s = z.sl;
-            const f2 p = z.p1;
-            f2 hs = vmin(ab((p + z.h1) * .5f - s), cap);
-            hs = hs * (hs * -.03645f + .27f);
-            z.h1 = p;
+            f2 s = v[j];
+            const f2 a0 = ab(s), q = one - a0;
+            z.hy = vmax(-hy, vmin(hy, z.hy + s * a0)) * .999f;
+            s += z.hy * q * q * .012f;
+            const f2 e = vmin(ab(z.dk - s) * (.12f * os), one), c = z.p1;
+            z.dk = (s + c) * .5f;
             z.p1 = s;
-            s = clip((p - s) * hs + s, 1.0248573f);
-            const f2 x2 = s * s;
-            s = s * (x2 * (x2 * (x2 * (x2 * (x2 * -.00047305329f + .0041446515f) - .072802057f) + .52730693f) - 1.197833f) + 1.4196539f);
-            const f2 q = (z.q1 - s) * hs + s;
+            s = clip(s + (c - s) * e, 2.305929f);
+            const f2 y = s * s;
+            s = s * (y * (y * (y * (y * (y * -1.0020843e-7f + 4.4447291e-6f) - 3.9524442e-4f) + .014492754f) - .16666667f) + 1.f);
+            const f2 u = s + (z.q1 - s) * e;
             z.q1 = s;
-            const f2 lw = ta.last[j];
-            z.in = lw * lw + .998f * z.in;
-            const f2 kk = vmax(k0, vmin(k1, z.in * kq + 1.f));
-            ta.last[j] = z.w1 = kk * (q + z.w1);
-            const f2 y = clip(dub(z.d, B, B1, z.b2(z.b1(z.w1)) * bg + q), .9085097f), e = ab((y - z.z1) * .5f);
-            z.z1 = y;
-            const f2 lim = .94f / (vmax(e, z.e1) * 2.7972026f + 1.f);
-            z.e1 = e;
-            w[j] = vmax(-lim, vmin(lim, y));
+            z.hb += u * dr;
+            z.hb -= z.hb * z.hb * z.hb * cu;
+            const f2 r = dub(z.d, B, u + z.b2(z.b1(z.hb)) * (hm + hd * j)) * (oa + od * j);
+            f2 l = z.la, nx = r;
+            const i2 over = ab(r) > .9085097f;
+            if (over[0] | over[1] | z.was[0] | z.was[1]) for (int c = 0; c < 2; ++c) {
+                const float N = 1.f - rng.u() * .076f, M = 1.f - N, b = r[c];
+                float h = l[c];
+                if (z.was[c] > 0) h = b < h ? .9085097f * N + b * M : .94f;
+                else if (z.was[c] < 0) h = b > h ? b * M - .9085097f * N : -.94f;
+                z.was[c] = b > .9085097f ? 1 : b < -.9085097f ? -1 : 0;
+                nx[c] = z.was[c] ? z.was[c] * .9085097f * N + h * M : b;
+                l[c] = h;
+            }
+            const f2 lim = .94f / (ab(l - nx) * 1.3986013f + 1.f);
+            w[j] = vmax(-lim, vmin(lim, l));
+            z.la = (f2){z.was[0] ? 2.f * nx[0] : nx[0], z.was[1] ? 2.f * nx[1] : nx[1]};
         }
     }
     mix(F_TAPE, x, w);
@@ -297,9 +336,8 @@ void Fx::wobble(f2* x) {
     wo.x = (wo.x + r * n) * .9999f;
     wo.d.set(clip(.2f * k.sr - wo.x, 4, 32000));
     if (wo.d.a == 0) wo.d.a = wo.d.b;
-    const float d = wo.d.d(n);
     f2 w[NB];
-    EACH w[j] = woL.cub(t + j, wo.d.a + d * j);
+    woL.sweep<true>(t, wo.d, wo.d, w, n);
     eqp(F_WOB, x, w);
 }
 
@@ -369,7 +407,7 @@ void Fx::loss(f2* x) {
         dg.init = true;
         for (int i = 0; i < 4; ++i) dg.ph[i] = rng.u() * 4;
         const float bw = k.sr / ord, speed = 15, thick = powf(122500.f / 22201.f, 1) * (22201.f / 2010.f) - 2200.f / 201.f, gap = powf(1600.f / 81.f, .5f) * (81.f / 31.f) - 50.f / 31.f, space = powf(10000.f / 9801.f, .5f) * 980.1f - 980.f;
-        float H[128];
+        float H[128] = {};
         for (int i = 0; i < c0; ++i) {
             const float wn = TAU * greater(i * bw, 20) / (speed * .0254f), tk = wn * thick * 1e-6f, kg = wn * gap * .5e-6f;
             H[i] = H[ord - i - 1] = expf(-wn * space * 1e-6f) * (1.f - expf(-tk)) / tk * sinf(kg) / kg;
@@ -400,11 +438,17 @@ void Fx::loss(f2* x) {
     EACH z[j] = clip(x[j], 1);
     f2 w[NB];
     const float* src = (const float*)(z - c0);
-    for (int j = 0; j < 2 * n; j += 4) {
-        f4 a = ld(src + j) * dg.h[0];
-        const int m1 = sc_min(c0, 36);
-        for (int m = 1; m < m1; ++m) a += (ld(src + j - 2 * m) + ld(src + j + 2 * m)) * dg.h[m];
-        st((float*)w + j, a);
+    const int m1 = sc_min(c0, 36);
+    for (int j = 0; j < 2 * n; j += 16) {
+        const float *p = src + j, *q = p;
+        f4 a[4];
+        for (int i = 0; i < 4; ++i) a[i] = ld(p + 4 * i) * dg.h[0];
+        for (int m = 1; m < m1; ++m) {
+            p -= 2; q += 2;
+            const f4 h = all(dg.h[m]);
+            for (int i = 0; i < 4; ++i) a[i] += (ld(p + 4 * i) + ld(q + 4 * i)) * h;
+        }
+        for (int i = 0; i < 4; ++i) st((float*)w + j + 4 * i, a[i]);
     }
     f2 g0, g1, lb, la;
     for (int c = 0; c < 2; ++c) {
@@ -438,6 +482,8 @@ void Fx::loss(f2* x) {
     eqp(F_LOSS, x, w);
 }
 
+template <class V> INL V lap(V d) { return d >= 4096.f ? d - 4096.f : d < 0.f ? d + 4096.f : d; }
+
 void Fx::octaver(f2* x) {
     const float ms = G[G_sub_mix], mu = G[G_super_mix], dt = G[G_sub_detune], cm = dt * .6f;
     const bool a = open(F_SUB, ms, .09f), b = open(F_SUPER, mu, .09f);
@@ -452,23 +498,23 @@ void Fx::octaver(f2* x) {
         if (!(q ? b : a)) continue;
         Oct& o = oc[q];
         o.t.to(ms + mu, .04f, k);
-        const float s0 = base[q] + (.5f * sinf(TAU * o.o[0].to(.53f, k)) - 1.f) * dt * dep[q], s1 = base[q] + (.5f * sinf(TAU * o.o[1].to(.71f, k) + 1.f) + 1.f) * dt * dep[q];
-        const float g = gn[q] / sqrtf(cm * cm + 1.f), c = powf(lp[q], 44100.f * k.isr), dt1 = o.t.d(n);
+        const float s[2] = {base[q] + (.5f * sinf(TAU * o.o[0].to(.53f, k)) - 1.f) * dt * dep[q], base[q] + (.5f * sinf(TAU * o.o[1].to(.71f, k) + 1.f) + 1.f) * dt * dep[q]};
+        const float g = gn[q] / sqrtf(cm * cm + 1.f), c = powf(lp[q], 44100.f * k.isr), u0 = 1.f / greater(o.t.a, 1), u1 = 1.f / greater(o.t.b, 1), du = (u1 - u0) / n;
         const Ramp& r = gate[q ? F_SUPER : F_SUB].r;
         const float dr1 = r.d(n);
-        k0 -= r.a * lesser(o.t.a, 1) / greater(o.t.a, 1e-6f);
-        k1 -= r.b * lesser(o.t.b, 1) / greater(o.t.b, 1e-6f);
+        k0 -= r.a * u0;
+        k1 -= r.b * u1;
+        float v[2][NB];
+        for (int i = 0; i < 2; ++i) {
+            EACH4 {
+                const f4 d = lap(o.p[i] + s[i] * ((f4){0, 1, 2, 3} + (float)j) + i * 2048.f), e = lap(d - 2048.f), y = ocL.pick(t + j, e);
+                st(v[i] + j, y + (ocL.pick(t + j, d) - y) * (1.f - ab(d - 2048.f) * 4.8828125e-4f));
+            }
+            o.p[i] = lap(o.p[i] + s[i] * n);
+        }
         EACH {
-            const float d0 = o.p[0], d1 = o.p[1] >= 2048.f ? o.p[1] - 2048.f : o.p[1] + 2048.f;
-            const float e0 = d0 >= 2048.f ? d0 - 2048.f : d0 + 2048.f, e1 = d1 >= 2048.f ? d1 - 2048.f : d1 + 2048.f;
-            const float w0 = 1.f - fabsf(d0 - 2048.f) * 4.8828125e-4f, w1 = 1.f - fabsf(d1 - 2048.f) * 4.8828125e-4f;
-            const float b0 = ocL.lin(t + j, e0), b1 = ocL.lin(t + j, e1);
-            const f2 v = {(ocL.lin(t + j, d0) - b0) * w0 + b0, (ocL.lin(t + j, d1) - b1) * w1 + b1};
-            const f2 y = o.lp(csoft((v + swap(v) * cm) * g), c);
-            const float tt = o.t.a + dt1 * j;
-            x[j] += (y - tap[j] * (lesser(tt, 1) / greater(tt, 1e-6f))) * (r.a + dr1 * j);
-            o.p[0] += s0; if (o.p[0] >= 4096.f) o.p[0] -= 4096.f; else if (o.p[0] < 0) o.p[0] += 4096.f;
-            o.p[1] += s1; if (o.p[1] >= 4096.f) o.p[1] -= 4096.f; else if (o.p[1] < 0) o.p[1] += 4096.f;
+            const f2 w = {v[0][j], v[1][j]}, y = o.lp(csoft((w + swap(w) * cm) * g), c);
+            x[j] += (y - tap[j] * (u0 + du * j)) * (r.a + dr1 * j);
         }
     }
     keep(k0, k1);
@@ -498,69 +544,121 @@ void Fx::shimmer(f2* x) {
     }
     shD.put(t, p, n);
     const Ramp& r = gate[F_SHIM].r;
-    const Ramp2 d(sh.d[0], sh.d[1], n);
+    shD.sweep<true>(t, sh.d[0], sh.d[1], sh.fb, n);
     const float g0 = r.a * sh.mp, dg1 = (r.b * m - g0) / n;
     sh.mp = m;
-    EACH { sh.fb[j] = soft(shD.cub(t + j, d[j])); x[j] += p[j] * (g0 + dg1 * j); }
+    Fade g(g0, dg1);
+    EACH sh.fb[j] = soft(sh.fb[j]);
+    EACH2 st(x + j, ld(x + j) + ld(p + j) * g());
 }
 
 void Fx::prism(f2* x) {
     if (!open(F_PRISM, G[G_prism_mix], 0, .05f)) return;
-    const float tn = G[G_prism_tone], ring = G[G_prism_ring], f = 400.f * powf(4.5f, tn);
-    if (!pr.s[0].init) for (int c = 0; c < 2; ++c) pr.s[c].setup(.08f, k.sr);
-    pr.hp.hp(f, k);
-    pr.lp.lp(f * 3.f, k);
-    pr.lg.lp(14000, k);
-    float h[NB], o[2][NB], a[2][NB];
+    const float ring = G[G_prism_ring], tn = pr.lt.to(G[G_prism_tone], .1f, k), co = pr.lc.to(G[G_prism_color], .1f, k), cr = G[G_prism_crisp], mo = G[G_prism_motion], in = 1.f / n;
+    pr.hp.hp(700.f * powf(5.f, tn), k);
+    pr.air.hp(4200, k);
+    pr.lo.lp(6500, k);
+    pr.hi.lp(7500, k);
+    f2 a[NB], w[NB];
+    f4 X = {1e-12f, 1e-12f, 1e-12f, 1e-12f}, A = X, P = X, W = X;
     {
-        Keep<Svf> hp(pr.hp), lp(pr.lp);
-        EACH h[j] = lp(hp(dup(sum(x[j]) * .5f)))[0];
+        Duo hp(pr.hp, pr.air), lp(pr.lo, pr.hi);
+        f2 l = pr.last;
+        EACH {
+            const f4 u = hp(two(x[j], x[j])), v = lp(two(lower(u), l));
+            l = lower(v);
+            a[j] = upper(u);
+            w[j] = upper(v);
+        }
+        pr.last = l;
     }
-    pr.am = follow(h, pr.am, .004f, .08f, k, n);
-    const float en = pr.en.to(pr.am, expf(-6.9077553f * k.dt / .005f), expf(-6.9077553f * k.dt / .25f));
-    const float tr = pr.tr.to(clip(en / greater(pr.sl.to(en, .2f, k), 1e-4f) - 1.1f, 0, 1), expf(-6.9077553f * k.dt / .004f), expf(-6.9077553f * k.dt / .2f));
-    prL.put(t, h, n);
-    for (int c = 0; c < 2; ++c) pr.s[c].run(prL, t, o[c], c ? 4.f : 2.f, 0, .004f * k.sr, c ? .4f + tn * .6f : 1.f - tn * .6f, rng, n);
-    pr.g.set(.75f + tr * .8f);
-    {
-        const float dg1 = pr.g.d(n), g1 = pr.g.a;
-        Keep<Svf> lg(pr.lg);
-        EACH h[j] = lg(dup(o[0][j] + o[1][j]))[0] * (g1 + dg1 * j);
+    prL.put(t, w, n);
+    for (int j = 0; j < 2 * n; j += 4) { const f4 u = ld((float*)x + j), v = ld((float*)a + j); X += u * u; A += v * v; P = vmax(P, ab(u)); }
+    const f2 el = {X[0] + X[2], X[1] + X[3]}, eh = {A[0] + A[2], A[1] + A[3]};
+    const float slow = expf(-6.9077553f * k.dt / .4f), e = sqrtf(sum(el) * in);
+    pr.fa = e > pr.fa ? e : pr.fa + (e - pr.fa) * (1.f - expf(-6.9077553f * k.dt / .06f));
+    pr.sl += (pr.fa - pr.sl) * (1.f - expf(-6.9077553f * k.dt / .25f));
+    pr.el = el + slow * (pr.el - el);
+    pr.eh = eh + slow * (pr.eh - eh);
+    const float hit = pr.fa / greater(pr.sl, 1e-6f), tr = pr.en.to(clip(hit - 1.15f, 0, 1.5f), 0, expf(-6.9077553f * k.dt / .12f)), g = (1.f + cr * 1.2f * tr) * (.35f + .65f / (1.f + sum(pr.eh) / (sum(pr.el) + 1e-9f) * 4.f)) * 3.f * exp2f(tn * 1.6f - .8f);
+    const bool go = hit > 1.6f && pr.on > .05f * k.sr;
+    pr.on = go ? n : pr.on + n;
+    pr.g[0].set(g * (1.f - co * .7f));
+    pr.g[1].set(g * (1.f - fabsf(co * 2.f - 1.f) * .8f) * .5f);
+    pr.g[2].set(g * (.1f + co * co * .6f));
+    pr.r.set(cr * (.35f + 1.5f * tr));
+    memset(w, 0, n * 8);
+    for (int i = 0; i < 3; ++i) {
+        const int r = i + 2;
+        const float ph = pr.v[i].to((.05f + .03f * i) * (1.f + mo * 2.f), k);
+        if ((pr.left[i] -= n) <= 0) {
+            const float p = sinf(TAU * ph + i * 2.1f) * mo * .9f, v = 1.f + sinf(TAU * ph * 2.f + i) * mo * .6f;
+            const float full = (.04f - .005f * i) * k.sr, room = lesser((pr.on - .005f * k.sr) / (3 * i + 3), (t - pr.b[i]) / (i + 1));
+            const int l = (int)clip(lesser(full * rng.r(.85f, 1.15f), room) * in, 1, 64) * n, d = (i + 1) * (l + sc_min(2 * l, (int)(full * 1.2f))) + n;
+            pr.a[i] = pr.b[i];
+            pr.ga[i] = pr.gb[i];
+            pr.b[i] = seek(prL, pr.a[i], t + n - d, sc_min(96, d >> 2), 2);
+            pr.gb[i] = (f2){(1.f - p) * v, (1.f + p) * v};
+            pr.left[i] = l;
+            pr.w[i] = 0;
+            pr.dw[i] = 1.f / l;
+        } else if (go) {
+            pr.left[i] = n;
+            pr.dw[i] = (1.f - pr.w[i]) * in;
+        }
+        const uint32_t p = pr.a[i], q = pr.b[i];
+        const f2 ga = pr.ga[i], gb = pr.gb[i];
+        const f4 g0 = two(ga, ga), g1 = two(gb, gb);
+        const float dw = pr.dw[i];
+        Fade c(dw * (f2){0, 1} + pr.w[i], dup(dw)), g(pr.g[i].a, pr.g[i].d(n));
+        EACH2 {
+            const f4 h = c(), e = zlo(h, h), s = e * e * (3.f - 2.f * e);
+            const f4 y = two(*prL.get(p + r * j, 0), *prL.get(p + r * j + r, 0)) * g0, v = two(*prL.get(q + r * j, 0), *prL.get(q + r * j + r, 0)) * g1;
+            st(w + j, ld(w + j) + (y + s * (v - y)) * g());
+        }
+        pr.w[i] += dw * n;
+        pr.a[i] += r * n;
+        pr.b[i] += r * n;
     }
-    for (int c = 0; c < 2; ++c) {
-        const float s = c ? .0061f : .0047f;
-        apn(prA[c], t, h, a[c], (uint32_t)(s * k.sr), powf(.001f, s / .05f), n);
+    if (ring > .06f) {
+        static const float dt[4] = {.0413f, .0517f, .0631f, .0739f}, rt[4] = {.31f, .37f, .43f, .53f};
+        float o[2][NB], d[4][NB + 4], *q[4];
+        const float wg = sqrtf(1.f - powf(.001f, .06f / ring));
+        for (int i = 0; i < 2; ++i) {
+            EACH o[i][j] = w[j][i];
+            apn(prA[i], t, o[i], o[i], (uint32_t)((i ? .0061f : .0047f) * k.sr), .6f, n);
+            apn(prA[2 + i], t, o[i], o[i], (uint32_t)((i ? .0113f : .0137f) * k.sr), .55f, n);
+        }
+        for (int i = 0; i < 4; ++i) {
+            const float l = (dt[i] + .0004f * sinf(TAU * pr.o[i].to(rt[i], k) + i)) * k.sr, l0 = pr.z[i] > 0 ? pr.z[i] : l, g = powf(.001f, dt[i] / ring) * .5f, inc = (l - l0) * in;
+            const int at = (int)l0;
+            const float* p = prD[i].get(t, at + 1);
+            const f4 f0 = l0 - at + (f4){0, 1, 2, 3} * inc;
+            q[i] = prD[i].at(t);
+            pr.z[i] = l;
+            d[i][3] = pr.y[i];
+            EACH4 { const f4 f = f0 + inc * (float)j, u = ld(p + j), v = ld(p + j + 1); st(d[i] + 4 + j, (v + f * (u - v)) * g); }
+            pr.y[i] = d[i][n + 3];
+        }
+        EACH4 {
+            f4 e[4];
+            for (int i = 0; i < 4; ++i) { const f4 u = ld(d[i] + 4 + j); e[i] = u + (ld(d[i] + 3 + j) - u) * .15f; }
+            const f4 l = ld(o[0] + j), r = ld(o[1] + j), s = e[0] + e[1], u = e[2] + e[3], v = e[0] - e[1], z = e[2] - e[3];
+            st(q[0] + j, s + u + l); st(q[1] + j, v + z + r); st(q[2] + j, s - u - l); st(q[3] + j, v - z - r);
+        }
+        EACH4 { st(d[0] + j, ld(d[0] + j + 4) + ld(d[2] + j + 4)); st(d[1] + j, ld(d[1] + j + 4) + ld(d[3] + j + 4)); }
+        lay(w, d[0], d[1], dup(wg), dup(0), n);
+        for (int i = 0; i < 4; ++i) prD[i].seal(t, n);
+    } else if (pr.z[0] > 0) {
+        zero(prA); zero(prD); zero(pr.z); zero(pr.y);
     }
-    static const float dt[4] = {.0413f, .0517f, .0631f, .0739f}, rt[4] = {.31f, .37f, .43f, .53f};
-    float* w[4];
-    f4 da, dd, g;
-    for (int i = 0; i < 4; ++i) {
-        w[i] = prD[i].at(t);
-        pr.d[i].set((dt[i] + .0004f * sinf(TAU * pr.o[i].to(rt[i], k) + i)) * k.sr - n);
-        if (pr.d[i].a == 0) pr.d[i].a = pr.d[i].b;
-        da[i] = pr.d[i].a;
-        dd[i] = pr.d[i].d(n);
-        g[i] = powf(.001f, dt[i] / ring);
-    }
-    EACH {
-        const f4 q = pr.q[j];
-        const float s = q[0] + q[1], d = q[0] - q[1], u = q[2] + q[3], v = q[2] - q[3];
-        w[0][j] = (s + u) * .5f + a[0][j]; w[1][j] = (d + v) * .5f + a[1][j]; w[2][j] = (s - u) * .5f - a[0][j]; w[3][j] = (d - v) * .5f - a[1][j];
-    }
-    for (int i = 0; i < 4; ++i) prD[i].seal(t, n);
-    const Ramp& r = gate[F_PRISM].r;
-    const float wg = sqrtf(sqrtf(1.f - powf(.001f, .06f / ring))), og = exp2f(tn * 1.2f) * 1.6f, m0 = r.a * r.a * og, dm = (r.b * r.b * og - m0) / n;
-    f4 y = pr.z;
-    EACH {
-        const f4 d = da + dd * (float)j;
-        const i4 i = __builtin_convertvector(d, i4);
-        const float *p0 = prD[0].get(t + j, i[0] + 1), *p1 = prD[1].get(t + j, i[1] + 1), *p2 = prD[2].get(t + j, i[2] + 1), *p3 = prD[3].get(t + j, i[3] + 1);
-        const f4 u = {p0[1], p1[1], p2[1], p3[1]}, v = {p0[0], p1[0], p2[0], p3[0]};
-        y = .85f * (u + (d - __builtin_convertvector(i, f4)) * (v - u)) + .15f * y;
-        const f4 q = pr.q[j] = y * g;
-        x[j] += ((f2){a[0][j], a[1][j]} + (f2){q[0] + q[2], q[1] + q[3]} * wg) * (m0 + dm * j);
-    }
-    pr.z = y;
+    const float a0 = pr.r.a, da = pr.r.d(n) * .5f;
+    for (int j = 0; j < 2 * n; j += 4) { const f4 v = ld((float*)w + j) + ld((float*)a + j) * (a0 + da * j); st((float*)w + j, v); W = vmax(W, ab(v)); }
+    pr.pk = greater(greater(greater(P[0], P[1]), greater(P[2], P[3])), pr.pk * expf(-k.dt));
+    const float m = gate[F_PRISM].r.b;
+    pr.l.set(m * m * pr.li.to(lesser(1.f, 1.2f * pr.pk / greater(greater(W[0], W[1]), greater(W[2], W[3]))), expf(-6.9077553f * k.dt / .5f), 0));
+    Fade h(pr.l.a, pr.l.d(n));
+    EACH2 st(x + j, ld(x + j) + ld(w + j) * h());
 }
 
 void Fx::rotate(f2* x) {
@@ -575,30 +673,29 @@ void Fx::rotate(f2* x) {
     const float r0 = r.a, dr = r.d(n);
     for (f2* y : {x, dry[0], dry[1]}) {
         if (y != x && !tone[0].on() && !tone[1].on()) break;
-        EACH { const float c = ro.c.a + dc * j, q = ro.s.a + ds * j; y[j] += (y[j] * c + swap(y[j]) * (f2){q, -q} - y[j]) * (r0 + dr * j); }
+        Fade g(r0, dr), c(ro.c.a, dc), q((f2){ro.s.a, -ro.s.a}, (f2){ds, -ds});
+        EACH2 { const f4 v = ld(y + j); st(y + j, v + (v * c() + cross(v) * q() - v) * g()); }
     }
 }
 
 void Fx::chorus(f2* x) {
     if (!open(F_STCH, G[G_stchorus_mix], .02f)) return;
-    sc.hp.hp(120, k);
-    sc.lp.lp(10000, k);
-    float m[NB];
-    {
-        Keep<Svf> hp(sc.hp), lp(sc.lp);
-        EACH m[j] = lp(hp(dup(sum(x[j]) * .5f)))[0];
-    }
+    float m[NB], a[NB], b[NB];
+    sc.f.set(120, 10000, k);
+    sc.f.run(x, m, n);
     stL.put(t, m, n);
     float p = sc.o.to(.7f, k) * 4.f;
-    sc.d.set(sc.l.to(p < 1 ? p : p < 3 ? 2.f - p : p - 4.f, .06f, k) * .005f * k.sr);
+    const float l = sc.l.to(p < 1 ? p : p < 3 ? 2.f - p : p - 4.f, .06f, k) * .005f * k.sr, c = .0065f * k.sr - 1.f;
+    sc.d[0].set(c + l);
+    sc.d[1].set(c - l);
+    if (sc.d[0].a == 0) sc.d[0].a = sc.d[1].a = c;
+    stL.sweep<true>(t, sc.d[0], a, n);
+    stL.sweep<true>(t, sc.d[1], b, n);
     const Ramp& r = gate[F_STCH].r;
-    const float c = .0065f * k.sr, d = sc.d.d(n), m0 = sqrtf(r.a), m1 = sqrtf(r.b), dm = (m1 - m0) / n;
+    const float m0 = sqrtf(r.a), m1 = sqrtf(r.b), dm = (m1 - m0) / n;
     keep(1.f - .38f * m0, 1.f - .38f * m1);
-    EACH {
-        const float l = sc.d.a + d * j;
-        const f2 w = stL.cub(t + j, (f2){c + l, c - l});
-        x[j] += (x[j] * -.38f + w * 1.25f) * (m0 + dm * j);
-    }
+    gain(x, 1.f - .38f * m0, -.38f * dm, n);
+    lay(x, a, b, dup(1.25f * m0), dup(1.25f * dm), n);
 }
 
 void Fx::vibe(f2* x) {
@@ -611,40 +708,34 @@ void Fx::vibe(f2* x) {
     vi.d[1].set(129.f - 127.f * cosf(vi.p + 3.f));
     if (vi.d[0].a == 0) { vi.d[0].a = vi.d[0].b; vi.d[1].a = vi.d[1].b; }
     viL.put(t, x, n);
-    const Ramp2 d(vi.d[0], vi.d[1], n);
     f2 w[NB];
-    EACH w[j] = viL.lin(t + j, d[j]);
+    viL.sweep<false>(t, vi.d[0], vi.d[1], w, n);
     mix(F_VIBE, x, w);
 }
 
 void Fx::dimension(f2* x) {
     if (!open(F_DIM, G[G_dimension_mix], .03f)) return;
-    di.hp.hp(140, k);
-    di.lp.lp(11000, k);
-    float m[NB];
-    {
-        Keep<Svf> hp(di.hp), lp(di.lp);
-        EACH m[j] = lp(hp(dup(sum(x[j]) * .5f)))[0];
-    }
+    float m[NB], w[3][NB];
+    di.f.set(140, 11000, k);
+    di.f.run(x, m, n);
     diL.put(t, m, n);
     const float a = TAU * di.o[0].to(.5f, k), b = TAU * di.o[1].to(5.5f, k);
     for (int i = 0; i < 3; ++i) {
         const float p = i * TAU / 3.f;
-        di.d[i].set((.0105f + .005f * sinf(a + p) + .00045f * sinf(b + p + .5f)) * k.sr);
+        di.d[i].set((.0105f + .005f * sinf(a + p) + .00045f * sinf(b + p + .5f)) * k.sr - 1.f);
         if (di.d[i].a == 0) di.d[i].a = di.d[i].b;
+        diL.sweep<true>(t, di.d[i], w[i], n);
     }
     const Ramp& r = gate[F_DIM].r;
-    const f4 da = {di.d[0].a, di.d[1].a, di.d[2].a, 1}, dd = {di.d[0].d(n), di.d[1].d(n), di.d[2].d(n), 0};
     const float m0 = sqrtf(r.a), m1 = sqrtf(r.b), dm = (m1 - m0) / n;
     keep(1.f - .44f * m0, 1.f - .44f * m1);
-    EACH {
-        const f4 d = da + dd * (float)j;
-        const i4 i = __builtin_convertvector(d, i4);
-        const float *a0 = diL.get(t + j, i[0] + 2), *a1 = diL.get(t + j, i[1] + 2), *a2 = diL.get(t + j, i[2] + 2);
-        const f4 w = cubic(d - __builtin_convertvector(i, f4), (f4){a0[3], a1[3], a2[3], 0}, (f4){a0[2], a1[2], a2[2], 0}, (f4){a0[1], a1[1], a2[1], 0}, (f4){a0[0], a1[0], a2[0], 0});
-        const float w1 = w[1] * .7f;
-        x[j] += (x[j] * -.44f + (f2){w[0] + w1 - w[2] * .45f, w[2] + w1 - w[0] * .45f} * 1.19f) * (m0 + dm * j);
+    EACH4 {
+        const f4 a = ld(w[0] + j), b = ld(w[1] + j) * .7f, c = ld(w[2] + j);
+        st(w[0] + j, a + b - c * .45f);
+        st(w[2] + j, c + b - a * .45f);
     }
+    gain(x, 1.f - .44f * m0, -.44f * dm, n);
+    lay(x, w[0], w[2], dup(1.19f * m0), dup(1.19f * dm), n);
 }
 
 void Fx::haas(f2* x) {
@@ -670,14 +761,17 @@ void Fx::ott(f2* x) {
     float cf[3], q0 = ot.pw[0], q1 = ot.pw[1], q2 = ot.pw[2];
     for (int i = 0; i < 3; ++i) cf[i] = expf(-6.9077553f * k.isr / P[i][5]);
     {
-        Keep<Svf> s0(f[0]), l0(f[1]), h0(f[2]), s1(f[3]), l1(f[4]), h1(f[5]), ap(f[6]);
+        Keep<Svf> s0(f[0]), s1(f[3]), ap(f[6]);
+        Duo d0(f[1], f[2]), d1(f[4], f[5]);
         EACH {
             f2 l, r, m, h;
             split(s0, x[j], l, r);
-            split(s1, h0(r), m, h);
-            b[0][j] = l = ap(l0(l));
-            b[1][j] = m = l1(m);
-            b[2][j] = h = h1(h);
+            const f4 u = d0(two(l, r));
+            split(s1, upper(u), m, h);
+            const f4 v = d1(two(m, h));
+            b[0][j] = l = ap(lower(u));
+            b[1][j] = m = lower(v);
+            b[2][j] = h = upper(v);
             q0 = q0 * cf[0] + sum(l * l) * (.5f - .5f * cf[0]);
             q1 = q1 * cf[1] + sum(m * m) * (.5f - .5f * cf[1]);
             q2 = q2 * cf[2] + sum(h * h) * (.5f - .5f * cf[2]);
@@ -693,7 +787,8 @@ void Fx::ott(f2* x) {
         ga[i] = ot.a[i].a;
         dg1[i] = ot.a[i].d(n);
     }
-    EACH w[j] = b[0][j] * (ga[0] + dg1[0] * j) + b[1][j] * (ga[1] + dg1[1] * j) + b[2][j] * (ga[2] + dg1[2] * j);
+    Fade g0(ga[0], dg1[0]), g1(ga[1], dg1[1]), g2(ga[2], dg1[2]);
+    EACH2 st(w + j, ld(b[0] + j) * g0() + ld(b[1] + j) * g1() + ld(b[2] + j) * g2());
     mix(F_OTT, x, w);
 }
 
@@ -753,38 +848,11 @@ void Fx::filter(f2* x) {
 
 void Fx::spiral(f2* x) {
     if (!open(F_SPIRAL, G[G_spiral_mix])) return;
-    const float d = clip(k.sr * 60.f / greater(G[G_spiral_bpm], 1) * G[G_spiral_div], k.sr * .0348f, k.sr * 2.7f), rise = G[G_spiral_rise], span = 1.f - G[G_spiral_span];
-    float e1 = sp.e1, e2 = sp.e2;
-    EACH { const float a = fabsf(sum(x[j])) * .5f; e1 = .98f * e1 + a * .02f; e2 = .9992f * e2 + a * .0008f; }
-    sp.e1 = e1;
-    sp.e2 = e2;
-    sp.pk = sp.e1 >= sp.pk ? sp.e1 : sp.e1 + powf(.99995465f, n) * (sp.pk - sp.e1);
-    if (sp.last) { sp.ff = true; sp.hold = (int)(.25f * k.cr); }
-    if (sp.e1 < sp.pk * .08f) sp.ff = false;
-    const bool tr = sp.e1 > sp.e2 * 1.7f + .008f && !sp.ff && sp.hold <= 0;
-    if (sp.hold > 0) --sp.hold;
-    sp.last = tr;
-    sp.dec = tr + expf(-k.dt * (span * span * span * 1.13e-4f + 2.8e-6f) * 44100.f) * sp.dec;
-    const float ramp = 1.f - lesser(sp.dec, 1), hi = rise >= .5f ? 1.f : -1.f;
-    const float ratio = clip((rise >= .5f ? rise * 2.f : rise + .5f) * (G[G_spiral_glide] * .6f * ramp * hi + 1.f), .25f, clip(d / 1024.f, 1.05f, 4));
-    const float fb = G[G_spiral_feedback] * .6f, tn = .97f - G[G_spiral_tone] * .5f;
-    if (!sp.init) { sp.init = true; sp.gt[1] = 512; sp.base[0] = sp.base[1] = d; sp.rat[0] = sp.rat[1] = ratio; }
-    f2 w[NB], z[NB];
-    Keep<Pole> pa(sp.a), pb(sp.b);
-    EACH {
-        f2 s = dup(0);
-        for (int g = 0; g < 2; ++g) {
-            if (sp.gt[g] >= 1024) { sp.gt[g] = 0; sp.base[g] = d; }
-            const float gt = sp.gt[g], e = lesser(gt, 1024.f - gt) * .001953125f;
-            s += spL.lin(t + j, greater(sp.base[g] + gt * (1.f - ratio), NB + 2)) * (e * e * (3.f - 2.f * e));
-            ++sp.gt[g];
-        }
-        const f2 lp = pa(s, tn);
-        z[j] = csoft((lp - pb(lp, .987f)) * fb + x[j]);
-        w[j] = csoft(x[j] + lp);
-    }
-    spL.put(t, z, n);
-    mix(F_SPIRAL, x, w);
+    const float rise = G[G_spiral_rise];
+    f2 w[NB];
+    sp.run(spL, t, x, w, {60.f / greater(G[G_spiral_bpm], 1) * G[G_spiral_div], G[G_spiral_feedback], rise >= .5f ? rise * 2.f : rise + .5f, G[G_spiral_glide], G[G_spiral_span], G[G_spiral_tone], G[G_spiral_spin]}, k, n);
+    const Ramp& m = gate[F_SPIRAL].r;
+    blend(x, w, 1, 0, m.a, m.d(n), n);
 }
 
 void Fx::halo(f2* x) {
@@ -798,8 +866,7 @@ void Fx::halo(f2* x) {
     ha.d[2].set((tm + (m0 * cosf(al) + m1 * sinf(al)) * .0075f) * k.sr);
     ha.d[3].set((tm + (m0 * cosf(ar) + m1 * sinf(ar)) * .51f * .0075f) * k.sr);
     for (int i = 0; i < 4; ++i) { Ramp& r = ha.d[i]; r.b = greater(r.b, 1); if (r.a == 0) r.a = r.b; }
-    const Ramp2 da(ha.d[0], ha.d[1], n), db(ha.d[2], ha.d[3], n);
-    f2 s[NB], u[NB];
+    f2 s[NB], u[NB], v[NB];
     const float i3 = ia * -.33333f;
     {
     Keep<Pole> p1(ha.s1), p2(ha.s2), p3(ha.s3);
@@ -811,17 +878,23 @@ void Fx::halo(f2* x) {
     }
     }
     hA.put(t, u, n);
-    Keep<Pole> p1(ha.a), p2(ha.b);
-    Keep<Dc> d1(ha.da), d2(ha.db);
-    EACH {
-        ha.fa[j] = d1(p1(hA.lin(t + j, da[j]), lp), hc);
-        u[j] = ha.fb[j] * fb - s[j] - ha.fa[j] * .5f;
+    hA.sweep<false>(t, ha.d[0], ha.d[1], v, n);
+    {
+        Keep<Pole> p(ha.a);
+        Keep<Dc> d(ha.da);
+        EACH {
+            ha.fa[j] = d(p(v[j], lp), hc);
+            u[j] = ha.fb[j] * fb - s[j] - ha.fa[j] * .5f;
+        }
     }
     hB.put(t, u, n);
+    hB.sweep<false>(t, ha.d[2], ha.d[3], v, n);
+    Keep<Pole> p(ha.b);
+    Keep<Dc> d(ha.db);
     const Ramp& r = gate[F_HALO].r;
     const float g0 = r.a * r.a * 1.45f, dg1 = (r.b * r.b * 1.45f - g0) / n;
     EACH {
-        ha.fb[j] = d2(p2(hB.lin(t + j, db[j]), lp), hc);
+        ha.fb[j] = d(p(v[j], lp), hc);
         const f2 w = (ha.fa[j] + ha.fb[j]) * (g0 + dg1 * j);
         dly[j] += w;
         x[j] += w;
@@ -856,21 +929,21 @@ void Fx::delay(f2* x) {
     de.b[0].set(cosf(pn));
     de.b[1].set(sinf(pn));
     de.g.set(gate[F_DELAY].r.b * 1.8f * duck);
-    const Ramp2 d(de.d[0], de.d[1], n), b(de.b[0], de.b[1], n);
-    const float g0 = de.g.a, dg1 = de.g.d(n);
-    EACH {
-        const f2 y = deL.cub(t + j, d[j]) * b[j], w = y * (g0 + dg1 * j);
-        de.fb[j] = y;
-        dly[j] += w;
-        x[j] += w;
+    deL.sweep<true>(t, de.d[0], de.d[1], v, n);
+    Fade b((f2){de.b[0].a, de.b[1].a}, (f2){de.b[0].d(n), de.b[1].d(n)}), g(de.g.a, de.g.d(n));
+    EACH2 {
+        const f4 y = ld(v + j) * b(), w = y * g();
+        st(de.fb + j, y);
+        st(dly + j, ld(dly + j) + w);
+        st(x + j, ld(x + j) + w);
     }
 }
 
 template <int S> INL void apl(Line<S>& l, uint32_t t, const float* in, float* out, const Ramp& r, float g, int n) {
-    const float d = r.d(n), a = r.a;
-    float w[NB];
-    EACH { const float v = l.lin(t + j, a + d * j), y = in[j] + g * v; w[j] = y; out[j] = v - g * y; }
-    l.put(t, w, n);
+    float v[NB], *w = l.at(t);
+    l.template sweep<false>(t, r, v, n);
+    EACH4 { const f4 u = ld(v + j), y = ld(in + j) + g * u; st(w + j, y); st(out + j, u - g * y); }
+    l.seal(t, n);
 }
 
 void Fx::plate(f2* x, float mx) {
@@ -897,14 +970,14 @@ void Fx::plate(f2* x, float mx) {
         if (pl.d[i].a == 0) pl.d[i].a = pl.d[i].b;
     }
     const float *s0 = pa[1].get(t, L(4453)), *s1 = pb[1].get(t, L(4217)), *a4 = pa[3].get(t, L(3720)), *b4 = pb[3].get(t, L(3163));
-    const Ramp2 d(pl.d[0], pl.d[1], n);
-    f2 z = pl.z, q[NB];
+    f2 z = pl.z, q[NB], e[NB];
+    pc.sweep<true>(t, pl.d[0], pl.d[1], e, n);
     float *wa = pa[1].at(t), *wb = pb[1].at(t);
     EACH {
         z = em * (f2){s0[j], s1[j]} + dm * z;
         a[1][j] = z[0] * dk;
         b[1][j] = z[1] * dk;
-        const f2 y = pc.cub(t + j, d[j]), u = (f2){c[1][j] + pl.fb[j] * dk, c[0][j] + a4[j] * dk} - .7f * y, o = y + .7f * u;
+        const f2 y = e[j], u = (f2){c[1][j] + pl.fb[j] * dk, c[0][j] + a4[j] * dk} - .7f * y, o = y + .7f * u;
         q[j] = u;
         wa[j] = a[0][j] = o[0];
         wb[j] = b[0][j] = o[1];
@@ -923,7 +996,12 @@ void Fx::plate(f2* x, float mx) {
 #undef L
     pl.g.set(gate[F_PLATE].r.b * .71f * sqrtf(1.f - dc * dc * dc * dc));
     const float g = pl.g.a, dg1 = pl.g.d(n);
-    EACH x[j] += (f2){b[0][j] + b27[j] + pl.fb[j] - a19[j] - a[1][j] - b[2][j], a[0][j] + a33[j] + a[3][j] - a[2][j] - b21[j] - b02[j]} * (g + dg1 * j);
+    float o[2][NB];
+    EACH4 {
+        st(o[0] + j, ld(b[0] + j) + ld(b27 + j) + ld(pl.fb + j) - ld(a19 + j) - ld(a[1] + j) - ld(b[2] + j));
+        st(o[1] + j, ld(a[0] + j) + ld(a33 + j) + ld(a[3] + j) - ld(a[2] + j) - ld(b21 + j) - ld(b02 + j));
+    }
+    lay(x, o[0], o[1], dup(g), dup(dg1), n);
 }
 
 void Fx::bib(f2* x, float mx) {
@@ -962,16 +1040,15 @@ void Fx::bib(f2* x, float mx) {
     apn(bt[2], t, T, T, L(379), -.5f, n);
     apn(bt[3], t, T, T, L(277), -.5f, n);
     const float *w0 = bW[0].get(t, L(2226)), *w1 = bW[1].get(t, L(2108));
-    const float dd3 = bi.d[3].d(n), dd2 = bi.d[2].d(n), dcf = fz1 * .0315f + .968f, up = expf(-2.3025851f * k.isr / .018f), dn = expf(-2.3025851f * k.isr / 8.f), em = 1.f - dm;
+    bL[1].sweep<false>(t, bi.d[3], b2, n);
+    const float dcf = fz1 * .0315f + .968f, up = expf(-2.3025851f * k.isr / .018f), dn = expf(-2.3025851f * k.isr / 8.f), em = 1.f - dm;
     float u[NB];
     {
         Keep<Rec> s(bi.r);
-        const float e0 = bi.d[3].a;
         EACH {
             s.z = em * (f2){w1[j], w0[j]} + dm * s.z;
             q[j] = s.z[0] + ir[j] * .5f;
             u[j] = s.z[1] * gd + il[j] * .5f;
-            b2[j] = bL[1].lin(t + j, e0 + dd3 * j);
             const float y = b2[j] * g3;
             s.dy = (y - s.dx) + dcf * s.dy;
             s.dx = y;
@@ -986,8 +1063,8 @@ void Fx::bib(f2* x, float mx) {
     apn(bt[4], t, a1, a2, L(95), -.5f, n);
     apn(bL[3], t, u, a3, L(1800), -.5f, n);
     bL[4].put(t, a3, n);
-    const float e1 = bi.d[2].a;
-    EACH { a4[j] = bL[4].lin(t + j, e1 + dd2 * j); q[j] = a4[j] * gd + T[j]; }
+    bL[4].sweep<false>(t, bi.d[2], a4, n);
+    EACH4 st(q + j, ld(a4 + j) * gd + ld(T + j));
     apl(bL[5], t, q, b3, bi.d[1], -.5f, n);
 #undef L
     const Ramp2 sd(bi.sd[0], bi.sd[1], n), sw(bi.sw[0], bi.sw[1], n);
@@ -1012,7 +1089,8 @@ void Fx::bib(f2* x, float mx) {
     bW[1].seal(t, n);
     bi.g.set(gate[F_BIB].r.b * 3.9f * sqrtf(1.f - g * g * g * g * .85f));
     const float gg = bi.g.a, dg1 = bi.g.d(n);
-    EACH x[j] += (f2){a1[j] + a3[j] + b2[j], a2[j] + a4[j] + b1[j]} * (gg + dg1 * j);
+    EACH4 { st(a1 + j, ld(a1 + j) + ld(a3 + j) + ld(b2 + j)); st(a2 + j, ld(a2 + j) + ld(a4 + j) + ld(b1 + j)); }
+    lay(x, a1, a2, dup(gg), dup(dg1), n);
 }
 
 static const float kTap[36] = {19, 23, 24, 29, 41, 43, 47, 70, 73, 79, 113, 127, 131, 151, 181, 222, 239, 302, 384, 445, 460, 632, 635, 830, 1327, 1449, 1657, 1880, 1903, 2083, 2114, 2178, 2801, 2990, 3309, 3425};
@@ -1035,13 +1113,13 @@ void Fx::city(f2* x, float mx) {
             o += s + NB;
         }
     }
-    const float fz1 = ci.fz.to(G[G_rev_freeze], .1f, k), nf = 1.f - fz1, gb = powf(G[G_rev_decay], 1.314f), se = 1.f - ci.ser.to(G[G_rev_series], .05f, k), ps = ci.pos.to(G[G_rev_pos], .5f, k) * 27.f;
+    const float fz1 = ci.fz.to(G[G_rev_freeze], .1f, k), nf = 1.f - fz1, gb = powf(G[G_rev_decay], 1.314f), se = 1.f - ci.ser.to(G[G_rev_series], .05f, k), po = ci.pos.to(clip(G[G_rev_pos], 0, 1), .5f, k), ps = po * 27.f, cl1 = 1.f - po;
     f2 v[NB];
     EACH v[j] = x[j] - dly[j] * se;
     pre[2].put(t, v, n);
     const f2* p = pre[2].get(t, (uint32_t)(clip(G[G_rev_pre], 0, .25f) * k.sr));
     float i0[2][NB], e[2][NB], u[2][NB];
-    EACH { const f2 y = p[j] * nf; i0[0][j] = y[0]; i0[1][j] = y[1]; }
+    unweave(p, i0[0], i0[1], nf, n);
     for (int c = 0; c < 2; ++c) ci.am[c] = follow(i0[c], ci.am[c], .01f, .1f, k, n);
     const float am = 1.f - lesser(greater(ci.am[0], ci.am[1]), 1), tg = lesser(gb + (1.f - am * am * am) * .4228f, .97868f), sr1 = 23.f * k.dt;
     ci.sl += clip(tg - ci.sl, -sr1, sr1);
@@ -1067,7 +1145,7 @@ void Fx::city(f2* x, float mx) {
                     const uint32_t i = (uint32_t)tp.a;
                     const float f = tp.a - i, *z = l.get(t, i + 1);
                     EACH4 { const f4 a = ld(z + j + 1); st(h[q] + j, a + f * (ld(z + j) - a)); }
-                } else { const float d = tp.d(n); EACH h[q][j] = l.lin(t + j, tp.a + d * j); }
+                } else l.sweep<false>(t, tp, h[q], n);
             }
             if (s < 2) EACH4 { const f4 a = ld(h[0] + j), b = ld(h[1] + j), d = ld(h[2] + j), m = (a + b + d) * (-2.f / 3.f); st(w[0] + j, a + m); st(w[1] + j, b + m); st(w[2] + j, d + m); }
         }
@@ -1107,11 +1185,76 @@ void Fx::city(f2* x, float mx) {
             R[c] = l + ((t - q.d) & q.m);
         }
     }
-    ci.lp.lp(7000, k);
-    ci.gn.set(gate[F_CITY].r.b * sqrtf(greater(1.f - gb * gb, 0)));
-    const float ga = ci.gn.a, dg2 = ci.gn.d(n);
+    const float lv = gate[F_CITY].r.b, gn = sqrtf(greater(1.f - gb * gb, 0));
+    ci.lp.lp(7000.f * exp2f(cl1), k);
+    ci.gn.set(lv * gn * .89f * powf(10.f, cl1 * -.5f));
+    ci.er.set(lv * .3516f * (gn * po + 1.6f * cl1));
+    const float ga = ci.gn.a, dg2 = ci.gn.d(n), ge = ci.er.a, dg3 = ci.er.d(n);
     Keep<Svf> lp(ci.lp);
-    EACH x[j] += lp((f2){o[0][j] * -.89f + e[0][j] * .3516f, o[1][j] * -.89f + e[1][j] * .3516f}) * (ga + dg2 * j);
+    memset(v, 0, n * 8);
+    lay(v, e[0], e[1], dup(ge), dup(dg3), n);
+    lay(v, o[0], o[1], dup(-ga), dup(-dg2), n);
+    EACH x[j] += lp(v[j]);
+}
+
+template <int S> static const f2* tail2(const Line2<S>& l, uint32_t t, int b, const float* s, float x, float dx, f2* w, int n) {
+    const f2 *p = l.get(t, (uint32_t)(b * s[0])), *q = l.get(t, (uint32_t)(b * s[1]));
+    if (s[0] == s[1]) return p;
+    EACH w[j] = p[j] + (q[j] - p[j]) * (x + dx * j);
+    return w;
+}
+
+static float ease(float x) { x = lesser(x, 1); return x * x * (3.f - 2.f * x); }
+
+static void house(const f2* const* p, f2 (*o)[NB], f2* m, int n) {
+    for (int j = 0; j < n; j += 2) {
+        f4 h[4];
+        for (int i = 0; i < 4; ++i) h[i] = ld((const float*)(p[i] + j));
+        const f4 s = (h[0] + h[1] + h[2] + h[3]) * .5f;
+        for (int i = 0; i < 4; ++i) st((float*)(o[i] + j), h[i] - s);
+        if (m) st((float*)(m + j), s);
+    }
+}
+
+void Fx::galactic(f2* x, float mx) {
+    if (!open(F_GALAX, mx, 0, .05f)) return;
+    const float r = k.sr / 48000.f, sz = clip(G[G_rev_size], 0, 1) * 1.77f + .1f;
+    float* s = gx.s;
+    if (s[0] == 0) { s[0] = s[1] = sz * r; gx.sp = 1; }
+    const float x1 = s[0] == s[1] ? 0 : gx.x + k.dt * 12.f, x0 = ease(gx.x), dx = (ease(x1) - x0) / n;
+    const float fz1 = gx.fz.to(G[G_rev_freeze], .1f, k), nf = 1.f - fz1, se = 1.f - gx.ser.to(G[G_rev_series], .05f, k), g1 = powf(G[G_rev_decay], 1.0494f * s[1] / r);
+    const float f = clip(G[G_rev_mrate], .01f, 8), md = gx.md.to(G[G_rev_mdepth], .5f, k), am = lesser(254.f * md / (md + .3f) * r, .07f * k.sr / (TAU * f)), pd = gx.pre.to(clip(G[G_rev_pre], 0, .25f) * k.sr, .4f, k) + 2.f;
+    gx.p += f * gx.sp * k.dt;
+    if (gx.p >= 1) { gx.p -= (int)gx.p; gx.sp = rng.r(.76f, 1.24f); }
+    for (int c = 0; c < 2; ++c) {
+        gx.d[c].set(pd + am * (1.f + sinf(TAU * (gx.p + c * .25f))));
+        if (gx.d[c].a == 0) gx.d[c].a = gx.d[c].b;
+    }
+    gx.lc.to(1.f - clip(G[G_rev_damp], 0, .97f), .05f, k);
+    gx.g.set(g1 * nf + .99999f * fz1);
+    gx.o.set(gate[F_GALAX].r.b * 1.41f * sqrtf(greater(1.f - g1 * g1, 0)));
+    const float g = gx.g.a, dg = gx.g.d(n), lc = gx.lc.a, dl = gx.lc.d(n), o = gx.o.a, dout = gx.o.d(n);
+    f2 v[NB], m[NB], w[4][NB], b[4][NB];
+    EACH v[j] = x[j] - dly[j] * se;
+    pre[3].put(t, v, n);
+    pre[3].sweep<true>(t, gx.d[0], gx.d[1], v, n);
+    f2 zi = gx.zi, zo = gx.zo;
+    EACH v[j] = zi += (v[j] * nf - zi) * (lc + dl * j);
+    const f2* e[4] = {tail2(gE, t, 7607, s, x0, dx, w[0], n), tail2(gF, t, 4217, s, x0, dx, w[1], n), tail2(gG, t, 2269, s, x0, dx, w[2], n), tail2(gH, t, 1597, s, x0, dx, w[3], n)};
+    house(e, b, m, n);
+    for (int i = 0; i < 4; ++i) { Fade h(g, dg); EACH2 st(b[i] + j, ld(v + j) + cross(ld(b[i] + j)) * h()); }
+    gI.put(t, b[0], n); gJ.put(t, b[1], n); gK.put(t, b[2], n); gL.put(t, b[3], n);
+    const f2* a[4] = {tail2(gI, t, 3407, s, x0, dx, w[0], n), tail2(gJ, t, 1823, s, x0, dx, w[1], n), tail2(gK, t, 859, s, x0, dx, w[2], n), tail2(gL, t, 331, s, x0, dx, w[3], n)};
+    house(a, b, 0, n);
+    gA.put(t, b[0], n); gB.put(t, b[1], n); gC.put(t, b[2], n); gD.put(t, b[3], n);
+    const f2* c[4] = {tail2(gA, t, 4801, s, x0, dx, w[0], n), tail2(gB, t, 2909, s, x0, dx, w[1], n), tail2(gC, t, 1153, s, x0, dx, w[2], n), tail2(gD, t, 461, s, x0, dx, w[3], n)};
+    house(c, b, 0, n);
+    gE.put(t, b[0], n); gF.put(t, b[1], n); gG.put(t, b[2], n); gH.put(t, b[3], n);
+    EACH { zo += (m[j] - zo) * (lc + dl * j); x[j] += zo * (o + dout * j); }
+    gx.zi = zi;
+    gx.zo = zo;
+    if (s[0] != s[1]) { if ((gx.x = x1) >= 1) { s[0] = s[1]; gx.x = 0; } }
+    else if (fz1 < .5f && fabsf(sz * r - s[0]) > 1e-3f) s[1] = sz * r;
 }
 
 void Fx::width(f2* x) {
@@ -1120,7 +1263,8 @@ void Fx::width(f2* x) {
     r.to(w, .05f, k);
     if (w == 1.f && fabsf(r.b - 1.f) < 1e-4f) { r.b = 1; return; }
     const float d = r.d(n);
-    EACH { const f2 m = (x[j] + swap(x[j])) * .5f; x[j] = m + (x[j] - m) * (r.a + d * j); }
+    Fade g(r.a, d);
+    EACH2 { const f4 v = ld(x + j), m = (v + cross(v)) * .5f; st(x + j, m + (v - m) * g()); }
 }
 
 void Fx::monobass(f2* x) {
@@ -1128,8 +1272,9 @@ void Fx::monobass(f2* x) {
     mo.s.lp(200, k); mo.h.hp(200, k); mo.l.lp(200, k);
     f2 w[NB];
     {
-        Keep<Svf> s(mo.s), lo(mo.l), hi(mo.h);
-        EACH { f2 l, h; split(s, x[j], l, h); l = lo(l); w[j] = hi(h) + (l + swap(l)) * .5f; }
+        Keep<Svf> s(mo.s);
+        Duo d(mo.l, mo.h);
+        EACH { f2 l, h; split(s, x[j], l, h); const f4 u = d(two(l, h)); l = lower(u); w[j] = upper(u) + (l + swap(l)) * .5f; }
     }
     mix(F_MONO, x, w);
 }
@@ -1160,16 +1305,16 @@ void Fx::limit(f2* x) {
 
 void Fx::next(f2* x) {
     ga = gb = 1;
-    crush(x); reso(x); fold(x); ring(x); shape(x); drive(x); fuzz(x); glitch(x);
+    crush(x); reso(x); fold(x); ring(x); shape(x); drive(x); fuzz(x); glitch(x); waves(x);
     tape(x); reel(x); wobble(x); genloss(x); chew(x); loss(x); octaver(x);
-    shimmer(x); prism(x); rotate(x); chorus(x); vibe(x); dimension(x); ott(x); filter(x); haas(x);
+    spectral(x); shimmer(x); prism(x); rotate(x); chorus(x); vibe(x); dimension(x); ott(x); filter(x); haas(x);
     level.to(G[G_master], .1f, k);
-    { const float a = level.a, d = level.d(n); EACH x[j] *= a + d * j; }
+    gain(x, level.a, level.d(n), n);
     zero(dly);
     spiral(x); halo(x); delay(x);
     const int s = (int)G[G_rev_sel];
     const float m = G[G_rev_mix];
-    plate(x, s == 0 ? m : 0); bib(x, s == 1 ? m : 0); city(x, s == 2 ? m : 0);
+    plate(x, s == 0 ? m : 0); bib(x, s == 1 ? m : 0); city(x, s == 2 ? m : 0); galactic(x, s == 3 ? m : 0);
     width(x); monobass(x); limit(x);
     t += n;
 }

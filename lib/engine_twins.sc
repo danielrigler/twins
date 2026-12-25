@@ -11,19 +11,21 @@ Engine_twins : CroneEngine {
 			ringmod_mix, ringmod_rate, ringmod_sweep,
 			sine_drive_wet,
 			analogdrive_mix, analogdrive_drive, analogdrive_tone, analogdrive_mode, analogdrive_mod,
-			fuzz_mix, fuzz_octave, fuzz_gain, fuzz_tone,
+			fuzz_mix, fuzz_octave, fuzz_gain, fuzz_tone, fuzz_bias, fuzz_up,
 			glitch_ratio, glitch_mix, glitch_min_length, glitch_max_length, glitch_maxstutters, glitch_reverse, glitch_pitch, glitch_gate, glitch_decay, glitch_r1, glitch_r2, glitch_r3, glitch_r4,
-			tape_mix, reel_mix,
+			ws_mix, ws_size, ws_repeat, ws_shuffle, ws_flip, ws_pitch, ws_skip, ws_melt, ws_grit,
+			spec_mix, spec_blur, spec_thin, spec_scatter, spec_freeze,
+			tape_mix, tp_in, tp_tilt, tp_shape, tp_flut, tp_speed, tp_bias, tp_bump, tp_freq, tp_out, reel_mix,
 			wobble_mix, wobble_amp, wobble_rpm, flutter_amp, flutter_freq, flutter_var,
 			genloss_mix, chew_depth, chew_freq, chew_variance, lossdegrade_mix,
 			sub_mix, super_mix, sub_detune,
 			shimmer_mix1, shimmer_mod1, shimmer_oct1, pitchv1, lowpass1, hipass1, fbDelay1, fb1,
-			prism_mix, prism_tone, prism_ring,
+			prism_mix, prism_tone, prism_color, prism_crisp, prism_motion, prism_ring,
 			stchorus_mix, vibe_mix, vibe_drift, dimension_mix, ott_mix,
-			spiral_mix, spiral_bpm, spiral_div, spiral_feedback, spiral_rise, spiral_glide, spiral_span, spiral_tone,
+			spiral_mix, spiral_bpm, spiral_div, spiral_feedback, spiral_rise, spiral_glide, spiral_span, spiral_tone, spiral_spin,
 			halo_mix, halo_time, halo_fb, halo_depth, halo_rate, halo_sat, halo_tone, halo_lowcut,
 			delay_mix, delay_time, delay_ratio, delay_feedback, delay_highpass, delay_lowpass, wiggle_rate, wiggle_depth, stereo, delay_duck,
-			rev_mix, rev_sel, rev_series, rev_decay, rev_damp, rev_pre, rev_mdepth, rev_mrate, rev_freeze, rev_shim, rev_pos,
+			rev_mix, rev_sel, rev_series, rev_decay, rev_damp, rev_pre, rev_mdepth, rev_mrate, rev_freeze, rev_shim, rev_pos, rev_size,
 			filter_pos, tilt_pos, tap];
 		srcHash = this.fileHash;
 	}
@@ -130,7 +132,7 @@ Engine_twins : CroneEngine {
 		vbus = Bus.control(s, vk.size * 2);
 		gbus = Bus.control(s, gk.size + 32);
 		dry = Bus.audio(s, 8);
-		mem = Array.fill(3, { |i| Buffer.alloc(s, [32768, 32768, 2818048][i], 1) });
+		mem = Array.fill(3, { |i| Buffer.alloc(s, [32768, 32768, 3538944][i], 1) });
 		s.sendMsg("/c_fill", vbus.index, vk.size * 2, 0, gbus.index, gk.size + 32, 0);
 		2.do({ |v| this.vset(v, \buf, -1, \norm, 1, \vel_amp, 1, \key_hold, 1, \size, 0.5, \density, 5, \pitch_offset, 1, \granular_gain, 1, \probability, 1, \smoothbass, 1, \cutoff, 20000, \hpf, 20) });
 		[\report_rate, 30, \grain_budget, 128, \live_buffer_mix, 1, \master, 1, \width, 1, \filter_pos, 1, \tilt_pos, 1].pairsDo({ |k, x| this.gset(k, x) });

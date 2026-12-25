@@ -1,6 +1,6 @@
 local T = twins
 local U, lfo, sync, arp, fx, morph = T.utils, T.lfo, T.clocksync, T.arp, T.fx, T.morph
-local get, obj, abs, floor, max, min, log, sqrt, sin, cos, exp, pi, clamp = U.get, U.obj, math.abs, math.floor, math.max, math.min, math.log, math.sqrt, math.sin, math.cos, math.exp, math.pi, util.clamp
+local get, abs, floor, max, min, log, sqrt, sin, cos, exp, pi, clamp = U.get, math.abs, math.floor, math.max, math.min, math.log, math.sqrt, math.sin, math.cos, math.exp, math.pi, util.clamp
 local V = {force = true}
 local W, WAVE = 30, 59
 local X, PX, VX = {51, 92}, {52, 93}, {0, 126}

@@ -6,7 +6,7 @@
 --            by: @dddstudio                       
 -- 
 --                          
---                           v0.991
+--                           v0.9992
 -- E1: Master Volume
 -- K1+E2/E3: Volume
 -- K1+E1: Crossfade/Morph
@@ -180,7 +180,7 @@ local handlers = {
 
 function init()
   if not installer.ok then
-    timers[1] = metro.init(redraw, 0.1)
+    timers[1] = metro.init(function() redraw() end, 0.1)
     timers[1]:start()
     return
   end

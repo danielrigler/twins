@@ -1,6 +1,6 @@
 local T = twins
 local U, S, lfo = T.utils, T.scales, T.lfo
-local get, set, obj, clamp, abs, min, floor = U.get, U.set, U.obj, util.clamp, math.abs, math.min, math.floor
+local get, set, obj, clamp, abs, min = U.get, U.set, U.obj, util.clamp, math.abs, math.min
 local M = {amount = 0, on = false, scenes = {{}, {}}, temp = {}, pending = false}
 
 M.voice = {}
@@ -9,7 +9,8 @@ overtones_1 overtones_2 smoothbass ratcheting_prob size_variation amp_randomize 
 pitch_random_prob pitch_mode probability eq_low_gain eq_mid_gain eq_high_gain eq_tilt env_select volume slices glide]]):gmatch("%S+") do M.voice[#M.voice + 1] = k end
 
 local GLOBAL = [[delay_mix delay_time delay_feedback delay_lowpass delay_highpass wiggle_depth wiggle_rate stereo reverb_mix rv_predelay
-rv_lffc rv_lowtime rv_midtime rv_hfdamp rev_decay rev_damp rev_pre rev_mdepth rev_mrate rev_shim rev_pos rev_series delay_ratio tape_mix
+rv_lffc rv_lowtime rv_midtime rv_hfdamp rev_decay rev_damp rev_pre rev_mdepth rev_mrate rev_shim rev_pos rev_size rev_series delay_ratio tape_mix
+tp_in tp_tilt tp_shape tp_flut tp_speed tp_bias tp_bump tp_freq tp_out
 sine_drive_wet wobble_mix wobble_amp wobble_rpm flutter_amp flutter_freq flutter_var chew_depth chew_freq chew_variance lossdegrade_mix
 Width dimension_mix haas rspeed monobass_mix bitcrush_mix bitcrush_rate bitcrush_bits evolution evolution_range evolution_rate
 global_lfo_freq_scale global_lfo_depth_scale pitch_quantize_scale pitch_lag shimmer_mix1 shimmer_oct1 pitchv1 lowpass1 hipass1 fbDelay1
@@ -17,9 +18,10 @@ fb1 glitch_ratio glitch_mix glitch_min_length glitch_max_length glitch_reverse g
 shimmer_mod1 bitcrush_mod clock_lfo_div clock_lfo_div2 clock_sync_delay_div clock_reseek_div resonator_mix resonator_decay
 resonator_root resonator_tone wavefold_mix wavefold_drive wavefold_sym ringmod_mix ringmod_rate ringmod_sweep delay_duck
 analogdrive_mix analogdrive_drive analogdrive_tone analogdrive_mode analogdrive_mod stchorus_mix spiral_mix spiral_div spiral_feedback
-spiral_rise spiral_glide spiral_span spiral_tone genloss_mix fuzz_mix fuzz_octave fuzz_gain fuzz_tone sub_mix super_mix sub_detune
+spiral_rise spiral_glide spiral_span spiral_tone spiral_spin genloss_mix fuzz_mix fuzz_octave fuzz_gain fuzz_tone fuzz_bias fuzz_up sub_mix super_mix sub_detune
 reel_mix ott_mix vibe_mix vibe_drift halo_mix halo_time halo_fb halo_depth halo_rate halo_sat halo_tone halo_lowcut clock_sync_halo_div
-prism_mix prism_tone prism_ring]]
+prism_mix prism_tone prism_color prism_crisp prism_motion prism_ring
+ws_mix ws_size ws_repeat ws_shuffle ws_flip ws_pitch ws_skip ws_melt ws_grit spec_mix spec_blur spec_thin spec_scatter]]
 
 local DIV = {"1density_div", "2density_div"}
 local items, item_of = {}, {}

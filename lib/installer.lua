@@ -75,6 +75,7 @@ function I.key(n, z)
     elseif state == "update" then update()
     elseif state == "restart" then
       state = "restarting"
+      I.draw()
       os.execute("sudo systemctl restart norns-jack.service norns-crone.service norns-matron.service")
       return
     end

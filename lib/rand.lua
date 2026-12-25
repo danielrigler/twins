@@ -16,11 +16,14 @@ local EVOLVE = {
   {"bitcrush", "bitcrush_mix", "bitcrush_rate=5500,2000,5500 bitcrush_bits=2,10,16"},
   {"glitch", "glitch_ratio", "glitch_mix=40,0,100 glitch_min_length=100,10,150 glitch_max_length=100,50,300 glitch_maxstutters=5,2,20 glitch_reverse=50,0,100 glitch_pitch=50,0,100"},
   {"ringmod", "ringmod_mix", "ringmod_sweep=40,0,100"},
-  {"fuzz", "fuzz_mix", "fuzz_gain=30,0,100 fuzz_octave=30,0,100 fuzz_tone=30,0,100"},
+  {"drive", "analogdrive_mix", "analogdrive_drive=30,0,100 analogdrive_tone=30,0,100 analogdrive_mode=40,0,100"},
+  {"fuzz", "fuzz_mix", "fuzz_gain=30,0,100 fuzz_bias=40,0,100 fuzz_octave=30,0,100 fuzz_up=30,0,100 fuzz_tone=30,0,100"},
   {"sub", "sub_mix", "sub_detune=40,0,100"},
-  {"spiral", "spiral_mix", "spiral_feedback=30,0,95 spiral_glide=40,0,100 spiral_span=40,0,100 spiral_tone=40,0,100"},
+  {"spiral", "spiral_mix", "spiral_feedback=30,0,95 spiral_glide=40,0,100 spiral_span=40,0,100 spiral_tone=40,0,100 spiral_spin=40,0,100"},
   {"halo", "halo_mix", "halo_fb=40,0,95 halo_depth=50,0,100 halo_sat=40,0,100 halo_tone=3000,1000,8750"},
-  {"prism", "prism_mix", "prism_tone=40,0,100"}}
+  {"prism", "prism_mix", "prism_tone=40,0,100 prism_color=40,0,100"},
+  {"ws", "ws_mix", "ws_size=50,0,100 ws_repeat=6,1,16 ws_shuffle=60,0,100 ws_flip=60,0,100 ws_pitch=60,0,100 ws_melt=60,0,100 ws_grit=40,0,80"},
+  {"spec", "spec_mix", "spec_blur=50,0,90 spec_thin=50,0,90 spec_scatter=60,0,100"}}
 
 local evo, range, met, on, period = nil, 0.1, metro.init(), false, 1 / 1.5
 
@@ -95,14 +98,14 @@ local function flt(a, b) return function() return rnd(a, b) end end
 local function pow(a, b) return function() return a * b ^ random() end end
 local function kind(...) local k = {} for _, i in ipairs({...}) do k[i] = true end return function() return k[get("rev_kind")] end end
 local function free() return get("clock_sync") ~= 2 end
-local sys, plate, city, bib, moving = kind(1), kind(2, 3, 4), kind(4), kind(3), kind(2, 3)
+local sys, plate, city, bib, moving, space = kind(1), kind(2, 3, 4, 5), kind(4), kind(3), kind(2, 3, 5), kind(5)
 local STEP = true
 
 local SETS = {
   tape = {"lock_tape", {"wobble_amp", 0.75, 20, int(5, 50)}, {"wobble_rpm", 0.75, 33, int(30, 60)}, {"flutter_amp", 0.75, 35, int(10, 60)}, {"flutter_freq", 0.75, 6, pow(3, 4)}, {"flutter_var", 0.75, 2, pow(0.5, 8)}},
   delay = {"lock_delay", {"delay_time", 0.75, 0.5, flt(0.1, 1), STEP, free}, {"delay_feedback", 1, 35, int(5, 90)}, {"stereo", 1, 20, int(0, 100)}, {"delay_lowpass", 0.6, 5000, int(400, 16000)}, {"delay_highpass", 0.6, 200, int(20, 800)}, {"wiggle_depth", 0.3, 20, int(0, 100), STEP}, {"wiggle_rate", 0.75, 2, flt(0.4, 4)}},
   reverb = {"lock_reverb", {"rev_pre_delay", 0.5, 20, int(20, 100), STEP, sys}, {"rev_lf_fc", 0.5, 50, int(50, 1000), nil, sys}, {"rev_low_time", 0.5, 0.1, flt(0.1, 9), nil, sys}, {"rev_mid_time", 0.5, 11, flt(1, 16), nil, sys}, {"rev_hf_damping", 0.5, 4500, int(1500, 12000), nil, sys},
-    {"rev_decay", 0.5, 4, flt(1.5, 12), nil, plate}, {"rev_damp", 0.5, 40, int(10, 70), nil, moving}, {"rev_pre", 0.5, 20, int(0, 80), STEP, plate}, {"rev_mdepth", 0.3, 30, int(10, 70), nil, moving}, {"rev_mrate", 0.3, 0.5, flt(0.2, 1.5), nil, moving}, {"rev_shim", 0.5, 50, int(0, 70), nil, bib}, {"rev_pos", 0.5, 100, int(20, 100), nil, city}},
+    {"rev_decay", 0.5, 4, flt(1.5, 12), nil, plate}, {"rev_damp", 0.5, 40, int(10, 70), nil, moving}, {"rev_pre", 0.5, 20, int(0, 80), STEP, plate}, {"rev_mdepth", 0.3, 30, int(10, 70), nil, moving}, {"rev_mrate", 0.3, 0.5, flt(0.2, 1.5), nil, moving}, {"rev_shim", 0.5, 50, int(0, 70), nil, bib}, {"rev_pos", 0.5, 100, int(20, 100), nil, city}, {"rev_size", 0.5, 100, int(40, 100), nil, space}},
   shimmer = {"lock_shimmer", {"shimmer_oct1", 0.15, 4, int(3, 5), STEP}, {"pitchv1", 0.5, 0, int(0, 2), STEP}, {"lowpass1", 0.5, 13000, int(5000, 15000)}, {"hipass1", 0.5, 1300, int(300, 1600)}, {"fb1", 0.3, 20, int(10, 35)}, {"fbDelay1", 0.3, 0.2, flt(0.1, 0.3)}},
   halo = {"lock_halo", {"halo_time", 0.5, 0.48, flt(0.3, 0.7), STEP, free}, {"halo_fb", 0.75, 43, int(25, 60)}, {"halo_depth", 0.75, 46, int(20, 70)}, {"halo_rate", 0.5, 0.25, pow(0.15, 8)}, {"halo_sat", 0.5, 64, int(30, 85)}, {"halo_tone", 0.5, 4350, pow(2500, 2.6)}, {"halo_lowcut", 0.3, 40, int(20, 120)}},
   scale = {"lock_pitch", {"pitch_quantize_scale", 0.3, 2, int(1, 9), STEP}},

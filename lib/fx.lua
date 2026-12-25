@@ -1,12 +1,12 @@
 local T = twins
 local U = T.utils
-local get, max, min, abs, log, floor = U.get, math.max, math.min, math.abs, math.log, math.floor
+local get, max, min, abs, log = U.get, math.max, math.min, math.abs, math.log
 local F = {duck = 1, due = 0}
 
 local GLYPH = {}
 for ch, rows in ([[D=110,101,110 B=110,011,001 c=11,10,11 G=110,101,111 E=111,110,111 R=111,110,101 T=111,010,010 S=011,010,110 X=011101,010111,110101
 V=001,111,111 H=101,111,101 Z=01111,01010,11010 F=111,110,100 P=111,111,100 O=111,101,111 W=101,111,111 M=101,010,101 K=010,101,010 A=001,011,111
-C=111,100,111 N=111,101,101 U=101,101,111 I=1,1,1 ^=010,101,000 v=000,101,010 *=010,101,010]]):gmatch("(%S)=(%S+)") do
+C=111,100,111 N=111,101,101 U=101,101,111 I=1,1,1 Q=1110,1010,1011 Y=100,101,111 ^=010,101,000 v=000,101,010 *=010,101,010]]):gmatch("(%S)=(%S+)") do
   local g, r = {}, 0
   for row in rows:gmatch("%d+") do
     for c = 1, #row do if row:sub(c, c) == "1" then g[#g + 1], g[#g + 2] = c, r end end
@@ -50,6 +50,8 @@ end
 local function glitch() local v = get("glitch_ratio") return v > 0 and get("glitch_mix") > 0 and v end
 local delay, halo, shimmer, prism, drive, fuzz, crush = level("delay_mix"), level("halo_mix"), level("shimmer_mix1"), level("prism_mix"), level("analogdrive_mix"), level("fuzz_mix"), level("bitcrush_mix")
 local reso, fold, ring, spiral, ott = level("resonator_mix"), level("wavefold_mix"), level("ringmod_mix"), level("spiral_mix"), level("ott_mix")
+local ws = level("ws_mix")
+local function spec() local v = get("spec_mix") return v > 0 and (get("spec_freeze") == 1 and 100 or v) end
 local octaver, chorus = largest("sub_mix super_mix"), largest("dimension_mix stchorus_mix vibe_mix")
 local driven = wobbly(drive, "analogdrive_mod", 1)
 
@@ -75,6 +77,8 @@ F.groups = {
   {id = "tw_spiral", on = spiral, clear = {spiral_mix = 0}},
   {id = "tw_sub", on = octaver, clear = {sub_mix = 0, super_mix = 0}},
   {id = "tw_ott", on = ott, clear = {ott_mix = 0}},
+  {id = "tw_ws", on = ws, clear = {ws_mix = 0}},
+  {id = "tw_spec", on = spec, clear = {spec_mix = 0, spec_freeze = 0}},
   {id = "tw_glitch", on = glitch, clear = {glitch_ratio = 0}}}
 
 local ICONS = {
@@ -83,7 +87,7 @@ local ICONS = {
   {"F", filter}, {"E", eq}, {"B", wobbly(crush, "bitcrush_mod", 2)}, {"O", reso}, {"W", fold}, {"M", ring},
   {"V", function(now) local a, b = driven(now), fuzz() return (a or b) and max(a or 0, b or 0) end},
   {"U", octaver, glyph = function() return get("sub_mix") <= 0 and "^" or get("super_mix") <= 0 and "v" or "*" end},
-  {"c", ott}, {"S", spiral}, {"G", glitch, lock = "lock_glitch"}, {"T", tape, lock = "lock_tape"}, {"P", prism},
+  {"c", ott}, {"S", spiral}, {"G", glitch, lock = "lock_glitch"}, {"Q", ws}, {"Y", spec}, {"T", tape, lock = "lock_tape"}, {"P", prism},
   {"X", wobbly(shimmer, "shimmer_mod1", 3), lock = "lock_shimmer"}, {"H", halo, lock = "lock_halo"}, {"D", delay, lock = "lock_delay", duck = true},
   {"R", reverb, lock = "lock_reverb"}, {"Z", stereo}, {"C", chorus}}
 
