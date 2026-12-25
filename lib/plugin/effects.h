@@ -221,7 +221,7 @@ void Fx::spectral(f2* x) {
 }
 
 void Fx::tape(f2* x) {
-    if (!open(F_TAPE, G[G_tape_mix], .005f)) return;
+    if (!open(F_TAPE, G[G_tape_mix] * play, .005f)) return;
     float p[9];
     for (int i = 0; i < 9; ++i) p[i] = ta.l[i].to(G[G_tp_in + i], .1f, k);
     const float os = k.sr / 44100.f, sh = clip(p[2], .02f, .98f), f1 = (1.f - sh) / os, f3 = sh / os;
@@ -322,7 +322,7 @@ void Fx::tape(f2* x) {
 }
 
 void Fx::reel(f2* x) {
-    if (!open(F_REEL, G[G_reel_mix])) return;
+    if (!open(F_REEL, G[G_reel_mix] * play)) return;
     f2 w[NB];
     Keep<Pole> p(rl.p);
     EACH w[j] = p(csoft(x[j] * 4.24f + .1f) - .1495f, .58f) * .612f;
@@ -330,7 +330,7 @@ void Fx::reel(f2* x) {
 }
 
 void Fx::wobble(f2* x) {
-    if (!open(F_WOB, G[G_wobble_mix], .22f)) return;
+    if (!open(F_WOB, G[G_wobble_mix] * play, .22f)) return;
     woL.put(t, x, n);
     const float r = G[G_wobble_amp] * .2f * sinf(TAU * wo.o1.to(G[G_wobble_rpm] / 60.f, k)) + G[G_flutter_amp] * .1f * sinf(TAU * wo.o2.to(G[G_flutter_freq] + wo.n.to(G[G_flutter_var], rng, k), k));
     wo.x = (wo.x + r * n) * .9999f;
@@ -342,7 +342,7 @@ void Fx::wobble(f2* x) {
 }
 
 void Fx::genloss(f2* x) {
-    if (!open(F_LOSSG, G[G_genloss_mix], .025f)) return;
+    if (!open(F_LOSSG, G[G_genloss_mix] * play, .025f)) return;
     const float s = k.sr / 44100.f;
     f2 v[NB];
     EACH v[j] = csoft(x[j] * 1.8f);
@@ -365,7 +365,7 @@ void Fx::genloss(f2* x) {
 
 void Fx::chew(f2* x) {
     const float dp0 = G[G_chew_depth];
-    if (!open(F_CHEW, dp0 > 0 ? 1 : 0)) return;
+    if (!open(F_CHEW, dp0 > 0 ? play : 0)) return;
     const float dep = ch.dep.to(dp0, .1f, k), fq = G[G_chew_freq], var = G[G_chew_variance];
     const float hf = lesser(22000, .49f * k.sr), lf = hf - (hf - 5000.f) * dep, ts = powf(greater(fq, 0), .1f);
     const float sm = lesser(n / (.01f * k.sr), 1), sp = lesser(n / (.005f * k.sr), 1), sf = lesser(n / (.02f * k.sr), 1);
@@ -401,7 +401,7 @@ void Fx::chew(f2* x) {
 }
 
 void Fx::loss(f2* x) {
-    if (!open(F_LOSS, G[G_lossdegrade_mix])) return;
+    if (!open(F_LOSS, G[G_lossdegrade_mix] * play)) return;
     const int ord = (int)(64 * k.sr / 44100.f), c0 = ord / 2;
     if (!dg.init) {
         dg.init = true;
@@ -670,12 +670,8 @@ void Fx::rotate(f2* x) {
     if (ro.c.a == 0 && ro.s.a == 0) { ro.c.a = ro.c.b; ro.s.a = ro.s.b; }
     const float dc = ro.c.d(n), ds = ro.s.d(n);
     const Ramp& r = gate[F_ROT].r;
-    const float r0 = r.a, dr = r.d(n);
-    for (f2* y : {x, dry[0], dry[1]}) {
-        if (y != x && !tone[0].on() && !tone[1].on()) break;
-        Fade g(r0, dr), c(ro.c.a, dc), q((f2){ro.s.a, -ro.s.a}, (f2){ds, -ds});
-        EACH2 { const f4 v = ld(y + j); st(y + j, v + (v * c() + cross(v) * q() - v) * g()); }
-    }
+    Fade g(r.a, r.d(n)), c(ro.c.a, dc), q((f2){ro.s.a, -ro.s.a}, (f2){ds, -ds});
+    EACH2 { const f4 v = ld(x + j); st(x + j, v + (v * c() + cross(v) * q() - v) * g()); }
 }
 
 void Fx::chorus(f2* x) {
@@ -740,6 +736,10 @@ void Fx::dimension(f2* x) {
 
 void Fx::haas(f2* x) {
     if (!open(F_HAAS, G[G_haas], .025f)) return;
+    const Ramp &r = gate[F_HAAS].r, &m = gate[F_MONO].r;
+    const bool on = gate[F_MONO].on;
+    f2 lo[NB];
+    if (on) bass(mo[1], x, lo, r.a * m.a, r.b * m.b);
     float a[NB];
     EACH a[j] = x[j][1];
     haL.put(t, a, n);
@@ -747,6 +747,7 @@ void Fx::haas(f2* x) {
     f2 w[NB];
     EACH w[j] = (f2){x[j][0], d[j]};
     mix(F_HAAS, x, w);
+    if (on) EACH x[j] += lo[j];
 }
 
 void Fx::ott(f2* x) {
@@ -853,6 +854,7 @@ void Fx::spiral(f2* x) {
     sp.run(spL, t, x, w, {60.f / greater(G[G_spiral_bpm], 1) * G[G_spiral_div], G[G_spiral_feedback], rise >= .5f ? rise * 2.f : rise + .5f, G[G_spiral_glide], G[G_spiral_span], G[G_spiral_tone], G[G_spiral_spin]}, k, n);
     const Ramp& m = gate[F_SPIRAL].r;
     blend(x, w, 1, 0, m.a, m.d(n), n);
+    blend(dly, w, 1, 0, m.a, m.d(n), n);
 }
 
 void Fx::halo(f2* x) {
@@ -1267,16 +1269,19 @@ void Fx::width(f2* x) {
     EACH2 { const f4 v = ld(x + j), m = (v + cross(v)) * .5f; st(x + j, m + (v - m) * g()); }
 }
 
-void Fx::monobass(f2* x) {
-    if (!open(F_MONO, G[G_monobass_mix])) return;
-    mo.s.lp(200, k); mo.h.hp(200, k); mo.l.lp(200, k);
-    f2 w[NB];
-    {
-        Keep<Svf> s(mo.s);
-        Duo d(mo.l, mo.h);
-        EACH { f2 l, h; split(s, x[j], l, h); const f4 u = d(two(l, h)); l = lower(u); w[j] = upper(u) + (l + swap(l)) * .5f; }
+void Fx::bass(Mono& m, f2* x, f2* lo, float a, float b) {
+    const float w = tanf(PI1 * 240.f * k.isr), c1 = 1.f / (1.f + w * (w + 1.f)), c2 = w * c1, c3 = w * c2, p = w / (1.f + w), d = (b - a) / n;
+    Keep<Mono> s(m);
+    EACH {
+        const f2 v = x[j] - s.b, u = s.a * c1 + v * c2, l = s.b + s.a * c2 + v * c3;
+        const f4 y = two(l, x[j] - u - l), q = (y - s.c) * p, z = s.c + q;
+        const float g = a + d * j;
+        s.a = 2.f * u - s.a;
+        s.b = 2.f * l - s.b;
+        s.c = z + q;
+        lo[j] = (lower(z) + swap(lower(z))) * (.5f * g);
+        x[j] += (upper(y - z) - x[j]) * g;
     }
-    mix(F_MONO, x, w);
 }
 
 void Fx::limit(f2* x) {
@@ -1303,11 +1308,21 @@ void Fx::limit(f2* x) {
     }
 }
 
+void Fx::deck(f2* x, int place) {
+    const int want = G[G_tape_pos] > 0;
+    if (!place) {
+        int on = 0;
+        for (int i = F_TAPE; i <= F_LOSS; ++i) on |= gate[i].on;
+        if (!on) side = want;
+        play = side == want;
+    }
+    if (place == side) { tape(x); reel(x); wobble(x); genloss(x); chew(x); loss(x); }
+}
+
 void Fx::next(f2* x) {
     ga = gb = 1;
-    crush(x); reso(x); fold(x); ring(x); shape(x); drive(x); fuzz(x); glitch(x); waves(x);
-    tape(x); reel(x); wobble(x); genloss(x); chew(x); loss(x); octaver(x);
-    spectral(x); shimmer(x); prism(x); rotate(x); chorus(x); vibe(x); dimension(x); ott(x); filter(x); haas(x);
+    reso(x); fold(x); ring(x); shape(x); drive(x); fuzz(x); crush(x); glitch(x); waves(x); deck(x, 0); octaver(x);
+    spectral(x); shimmer(x); prism(x); chorus(x); vibe(x); dimension(x); ott(x); filter(x); haas(x);
     level.to(G[G_master], .1f, k);
     gain(x, level.a, level.d(n), n);
     zero(dly);
@@ -1315,6 +1330,12 @@ void Fx::next(f2* x) {
     const int s = (int)G[G_rev_sel];
     const float m = G[G_rev_mix];
     plate(x, s == 0 ? m : 0); bib(x, s == 1 ? m : 0); city(x, s == 2 ? m : 0); galactic(x, s == 3 ? m : 0);
-    width(x); monobass(x); limit(x);
+    deck(x, 1);
+    f2 lo[NB];
+    const bool mono = open(F_MONO, G[G_monobass_mix]);
+    if (mono) bass(mo[0], x, lo, gate[F_MONO].r.a, gate[F_MONO].r.b);
+    rotate(x); width(x);
+    if (mono) EACH x[j] += lo[j];
+    limit(x);
     t += n;
 }

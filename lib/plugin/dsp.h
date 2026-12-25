@@ -389,7 +389,6 @@ struct Tone {
     Tilt t;
     Filt f;
     bool to(const float* V, bool pt, bool pf, const Clk& c) { const bool a = t.to(pt ? V[V_eq_tilt] : 0, c), b = f.to(V, pf, c); return a || b; }
-    bool on() const { return t.on || f.on; }
     void scale(float a) { t.scale(a); f.scale(a); }
     void take(Tone& o, float a) { t.take(o.t, a); f.take(o.f, a); }
     bool like(const Tone& o) const { return t.like(o.t) && f.like(o.f); }

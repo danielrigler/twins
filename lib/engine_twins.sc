@@ -17,7 +17,7 @@ Engine_twins : CroneEngine {
 			spec_mix, spec_blur, spec_thin, spec_scatter, spec_freeze,
 			tape_mix, tp_in, tp_tilt, tp_shape, tp_flut, tp_speed, tp_bias, tp_bump, tp_freq, tp_out, reel_mix,
 			wobble_mix, wobble_amp, wobble_rpm, flutter_amp, flutter_freq, flutter_var,
-			genloss_mix, chew_depth, chew_freq, chew_variance, lossdegrade_mix,
+			genloss_mix, chew_depth, chew_freq, chew_variance, lossdegrade_mix, tape_pos,
 			sub_mix, super_mix, sub_detune,
 			shimmer_mix1, shimmer_mod1, shimmer_oct1, pitchv1, lowpass1, hipass1, fbDelay1, fb1,
 			prism_mix, prism_tone, prism_color, prism_crisp, prism_motion, prism_ring,

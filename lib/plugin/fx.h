@@ -74,7 +74,8 @@ struct Fx {
     const float* G;
     Gate gate[NFX];
     Ramp level;
-    float duck, tick, rep;
+    float duck, tick, rep, play;
+    int side;
 
     const float* V[2];
     f2 dry[2][NB];
@@ -117,7 +118,7 @@ struct Fx {
     struct Bib { Rec r; float saw[2], rnd[2]; bool init, dn[2], low; Svf lp, hp; Osc o[2]; Lag md, fz, ser; Ramp d[4], sd[2], sw[2], g; } bi;
     struct City { float am[2], sl, ns, o1[2][2]; Svf lp; Lag pos, fz, ser; Ramp g, tp[9], gn, er; bool init; } ci;
     struct Gala { float s[2], x, p, sp; Lag fz, ser, md, pre; Ramp d[2], g, lc, o; f2 zi, zo; } gx;
-    struct Mono { Svf s, h, l; } mo;
+    struct Mono { f2 a, b; f4 c; } mo[2];
     struct Lim { f2 slope, level, mx, pm; int pos, i, flips; f2 b[3][512]; } li;
     Ramp wid;
 
@@ -247,6 +248,7 @@ struct Fx {
         case F_STCH: zero(sc); break;
         case F_VIBE: zero(vi); break;
         case F_DIM: zero(di); break;
+        case F_HAAS: zero(mo[1]); break;
         case F_OTT: zero(ot); break;
         case F_SPIRAL: zero(sp); break;
         case F_HALO: zero(ha); break;
@@ -308,7 +310,8 @@ struct Fx {
     void city(f2* x, float mix);
     void galactic(f2* x, float mix);
     void width(f2* x);
-    void monobass(f2* x);
+    void bass(Mono& m, f2* x, f2* lo, float a, float b);
+    void deck(f2* x, int place);
     void limit(f2* x);
     void next(f2* x);
 };

@@ -204,13 +204,15 @@ Middle C (60) plays the pitch you have set. All parameters can also be mapped to
 
 Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects are off at `Mix` 0 and then use no CPU.
 
-**Order:** voices (with EQ and filters) > bitcrush > resonate > wavefold > ringmod > shaper drive > drive > fuzz > glitch > wavesets > tape > octaver > spectral > shimmer > prism > rotation > chorus > multiband > haas > spiral > halo > delay > reverb > width > mono bass > limiter.
+**Order:** voices (with EQ and filters) > resonate > wavefold > ringmod > shaper drive > drive > fuzz > bitcrush > glitch > wavesets > tape > octaver > spectral > shimmer > prism > chorus > multiband > haas > spiral > halo > delay > reverb > rotation > width > mono bass > limiter.
 
 `FILTER > Position` and `EQ > Tilt Position` can move the filters and the tilt EQ after multiband. That is still before spiral, halo, delay and reverb, so tails ring out when you close the filter. Each voice keeps its own settings either way.
 
+`TAPE > Position` can move the tape effects after the reverb, so they color the whole sound, tails included, like a mix recorded to tape. `Shaper Drive` stays with the distortions. The `system` reverb is part of norns, so it always comes last.
+
 ### space
 
-- **R3VERB:** five types. `Decay` is the length of the tail, `Damping`, `Pre Delay`, `Mod Depth` and `Mod Rate` shape it where the type has them. `Delay > Reverb` sets how much of the delay and halo goes into the reverb, `Freeze` holds the tail forever.
+- **R3VERB:** five types. `Decay` is the length of the tail, `Damping`, `Pre Delay`, `Mod Depth` and `Mod Rate` shape it where the type has them. `Delay > Reverb` sets how much of the delay, halo and spiral goes into the reverb, `Freeze` holds the tail forever.
   - `system`: the norns reverb, with `Pre-delay`, `LPF`, `Low Time`, `Mid Time` and `Damping`
   - `dattorro`: classic plate
   - `bib`: lush, with a built-in `Shimmer` that blooms an octave up (positive) or down (negative)
@@ -243,6 +245,7 @@ Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects
 - `More Tape`: a worn cassette with hiss, dull highs and an unsteady motor.
 - `Chew`: crumpled tape. `Chew Freq.` is how often it catches, `Chew Var.` how irregular that is.
 - `Loss / Degrade`: the dull, uneven sound of old, badly stored tape.
+- `Position`: before the reverb, or after it to color the tails too.
 
 ### texture
 
@@ -256,7 +259,7 @@ Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects
 - **FILTER:** `LPF`, `HPF` and `Q` per voice.
 - **EQ:** `Bass`, `Mid`, `Treble` and `Tilt` per voice.
 - **CHORUS:** `Dimension` is wide and subtle, `Stereo Chorus` classic, `Vibe` a slow, drifting detune with `Vibe Drift` as its speed.
-- **STEREO:** `Stereo Width`, `Haas Effect` (right side slightly late), `Binaural Pan` (natural panning for headphones), `Rotation` (turns the stereo field), `Mono Bass` (everything below 200 Hz in the middle).
+- **STEREO:** `Stereo Width`, `Haas Effect` (right side slightly late), `Binaural Pan` (natural panning for headphones), `Rotation` (turns the stereo field), `Mono Bass` (everything below 200 Hz in the middle, also with `Haas Effect` and `Rotation` on).
 
 ## presets
 
