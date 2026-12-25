@@ -220,6 +220,13 @@ void Fx::spectral(f2* x) {
     eqp(F_SPEC, x, w);
 }
 
+void Fx::remap(f2* x) {
+    if (!open(F_REMAP, G[G_remap_mix], .12f)) return;
+    f2 w[NB] __attribute__((aligned(16)));
+    rm.run(rmM, sxM.f, sxM.win, t, x, w, {G[G_remap_stretch], 8.7813597f + (G[G_remap_center] - 69.f) / 12.f}, n);
+    eqp(F_REMAP, x, w);
+}
+
 void Fx::tape(f2* x) {
     if (!open(F_TAPE, G[G_tape_mix] * play, .005f)) return;
     float p[9];
@@ -1322,7 +1329,7 @@ void Fx::deck(f2* x, int place) {
 void Fx::next(f2* x) {
     ga = gb = 1;
     reso(x); fold(x); ring(x); shape(x); drive(x); fuzz(x); crush(x); glitch(x); waves(x); deck(x, 0); octaver(x);
-    spectral(x); shimmer(x); prism(x); chorus(x); vibe(x); dimension(x); ott(x); filter(x); haas(x);
+    spectral(x); remap(x); shimmer(x); prism(x); chorus(x); vibe(x); dimension(x); ott(x); filter(x); haas(x);
     level.to(G[G_master], .1f, k);
     gain(x, level.a, level.d(n), n);
     zero(dly);

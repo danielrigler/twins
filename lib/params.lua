@@ -540,6 +540,16 @@ local function effects()
       if v == 1 and get("spec_mix") <= 0 then set("spec_freeze", 0) else engine.spec_freeze(v) end
     end)
   end)
+  group("tw_remap", "REMAP", function()
+    pct("remap_mix", "Mix", 0)
+    ctl("remap_stretch", "Stretch", -200, 200, "lin", 1, -100, "%", 0.01)
+    text("remap_stretch", function(v) return ({[-100] = "mirror", [0] = "one note", [100] = "normal"})[v // 1] or string.format("%d %%", v // 1) end)
+    ctl("remap_center", "Center", 36, 84, "lin", 0.5, 62, "")
+    text("remap_center", function(v)
+      local note, a = require("musicutil").note_num_to_name, v // 1
+      return v - a < 0.25 and note(a, true) or note(a, true) .. "/" .. note(a + 1, true)
+    end)
+  end)
   group("tw_glitch", "GLITCH", function()
     pct("glitch_ratio", "Glitch", 0, 100, function(v) engine.glitch_ratio((v * 0.01) ^ 2) end)
     pct("glitch_mix", "Mix", 100)
@@ -560,7 +570,7 @@ local function effects()
     end)
     lock("lock_glitch")
   end)
-  for id in ([[delay_mix reverb_mix halo_mix shimmer_mix1 prism_mix ws_mix spec_mix analogdrive_mix fuzz_mix reel_mix sine_drive_wet wobble_mix genloss_mix chew_depth lossdegrade_mix
+  for id in ([[delay_mix reverb_mix halo_mix shimmer_mix1 prism_mix ws_mix spec_mix remap_mix analogdrive_mix fuzz_mix reel_mix sine_drive_wet wobble_mix genloss_mix chew_depth lossdegrade_mix
   rspeed dimension_mix stchorus_mix vibe_mix bitcrush_mix resonator_mix wavefold_mix ringmod_mix spiral_mix sub_mix super_mix ott_mix glitch_ratio glitch_mix]]):gmatch("%S+") do
     local p, low = params:lookup_param(id), id == "reverb_mix" and -40 or 0
     local str = p.string
@@ -574,7 +584,7 @@ local function evolve()
   local RATES = {0.5, 1.5, 4, 8, 15, 30}
   opt("evolution_rate", "Evolution Rate", {"slowest", "slow", "moderate", "medium", "fast", "crazy"}, 2, function(v) T.rand.set_rate(RATES[v]) end)
   sep()
-  for id, name, def in ("granular=Granular=2 delay=Delay=1 reverb=Reverb=1 tape=Tape=2 shimmer=Shimmer=2 eq=EQ=2 bitcrush=Bitcrush=2 glitch=Glitch=2 ringmod=Ringmod=2 drive=Drive=2 fuzz=Fuzz=2 sub=Octaver=2 spiral=Spiral=2 halo=Halo=2 prism=Prism=2 ws=Wavesets=2 spec=Spectral=2"):gmatch("(%w+)=(%w+)=(%d)") do
+  for id, name, def in ("granular=Granular=2 delay=Delay=1 reverb=Reverb=1 tape=Tape=2 shimmer=Shimmer=2 eq=EQ=2 bitcrush=Bitcrush=2 glitch=Glitch=2 ringmod=Ringmod=2 drive=Drive=2 fuzz=Fuzz=2 sub=Octaver=2 spiral=Spiral=2 halo=Halo=2 prism=Prism=2 ws=Wavesets=2 spec=Spectral=2 remap=Remap=2"):gmatch("(%w+)=(%w+)=(%d)") do
     flag("evolve_" .. id, "Evolve " .. name, tonumber(def), false)
   end
 end

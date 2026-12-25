@@ -3,6 +3,8 @@
 
 static InterfaceTable* ft;
 
+static_assert(sizeof(Voice) + 64 <= VOX * 4 && sizeof(Fx) + 64 <= MEM * 4, "raise mem in engine_twins.sc");
+
 template <class T> static T* place(Unit* unit, int in) {
     const int b = (int)IN0(in);
     World* w = unit->mWorld;

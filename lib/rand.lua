@@ -23,7 +23,8 @@ local EVOLVE = {
   {"halo", "halo_mix", "halo_fb=40,0,95 halo_depth=50,0,100 halo_sat=40,0,100 halo_tone=3000,1000,8750"},
   {"prism", "prism_mix", "prism_tone=40,0,100 prism_color=40,0,100"},
   {"ws", "ws_mix", "ws_size=50,0,100 ws_repeat=6,1,16 ws_shuffle=60,0,100 ws_flip=60,0,100 ws_pitch=60,0,100 ws_melt=60,0,100 ws_grit=40,0,80"},
-  {"spec", "spec_mix", "spec_blur=50,0,90 spec_thin=50,0,90 spec_scatter=60,0,100"}}
+  {"spec", "spec_mix", "spec_blur=50,0,90 spec_thin=50,0,90 spec_scatter=60,0,100"},
+  {"remap", "remap_mix", "remap_stretch=15,-200,200"}}
 
 local evo, range, met, on, period = nil, 0.1, metro.init(), false, 1 / 1.5
 

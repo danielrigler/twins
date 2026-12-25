@@ -25,7 +25,7 @@ Enter this in maiden, then restart norns. On first launch twins installs its eng
 
 To update, use `PARAMS > OTHER > Check for Updates`. `Auto Update Check` looks for updates at every start.
 
-Requires norns or norns shield. If you hear crackles, turn off some effects or lower `Grain Limit` under `PARAMS > OTHER`. Spectral, prism, the cybercity reverb and tape sim need the most.
+Requires norns or norns shield. If you hear crackles, turn off some effects or lower `Grain Limit` under `PARAMS > OTHER`. Spectral, prism, remap, the cybercity reverb and tape sim need the most.
 
 ## quick start
 
@@ -204,7 +204,7 @@ Middle C (60) plays the pitch you have set. All parameters can also be mapped to
 
 Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects are off at `Mix` 0 and then use no CPU.
 
-**Order:** voices (with EQ and filters) > resonate > wavefold > ringmod > shaper drive > drive > fuzz > bitcrush > glitch > wavesets > tape > octaver > spectral > shimmer > prism > chorus > multiband > haas > spiral > halo > delay > reverb > rotation > width > mono bass > limiter.
+**Order:** voices (with EQ and filters) > resonate > wavefold > ringmod > shaper drive > drive > fuzz > bitcrush > glitch > wavesets > tape > octaver > spectral > remap > shimmer > prism > chorus > multiband > haas > spiral > halo > delay > reverb > rotation > width > mono bass > limiter.
 
 `FILTER > Position` and `EQ > Tilt Position` can move the filters and the tilt EQ after multiband. That is still before spiral, halo, delay and reverb, so tails ring out when you close the filter. Each voice keeps its own settings either way.
 
@@ -251,6 +251,8 @@ Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects
 
 - **WAVESETS:** cuts the sound where the wave crosses zero, then repeats and rearranges the pieces. `Size` goes from buzzing single waves to longer fragments, `Repeat` is the most repeats, `Shuffle`, `Flip`, `Pitch` and `Skip` are the chances for an earlier piece, a reversed one, a jump in pitch or silence. `Melt` blends the pieces, `Grit` roughens them. Attacks always come through.
 - **SPECTRAL:** works on single partials. `Blur` turns them into long tails, `Thin` keeps only the strongest, `Scatter` delays each part of the spectrum differently, `Freeze` holds the sound. Adds about 0.1 s of latency.
+- **REMAP:** moves the partials of the sound to new pitches. `Stretch` sets how: 100 % is normal, above that a string turns into a bell and then a gong, below that the partials squeeze together until everything is one note at 0 %, and -100 % is a mirror where high becomes low. `Center` is the note everything mirrors or stretches around. Attacks come through first, then slide to their new pitch. Best on pads, strings, piano and voices; low, dense chords can get muddy. Adds about 0.1 s of latency.
+  - A mirror turns major into minor. To stay in key, set `Center` to the second note of a major key (D for C major), or halfway between the two thirds (`D#3/E3` for C major) to get C minor.
 - **GLITCH:** catches short pieces and stutters them. `Glitch` is how often, `Min Length`, `Max Length` and `Max Stutters` set the pieces, `Reverse Prob`, `Pitch Prob`, `Gate` and `Decay` shape them.
 - **RESONATE:** five tuned resonators. `Root` and `Voicing` set the chord (`scale` follows `Pitch Quantize`), `Decay` how long it rings, `LPF` how bright it is.
 
@@ -303,7 +305,7 @@ Below these are volume, pan, speed, density, pitch, jitter, size, spread and see
 - `lib/tape.lua`, `presets.lua`, `undo.lua`: files, bounce, presets, undo
 - `lib/installer.lua`: plugin install and updates
 - `lib/engine_twins.sc`: loads samples and passes values to the plugin
-- `lib/plugin/`: the DSP, two UGens in C++ (`voice.h` for grains, filters and live input, `effects.h` for the effects, `transform.h` for Wavesets and Spectral, `dirt.h` for Drive and Fuzz, `spiral.h` for Spiral). The key lists in `engine_twins.sc` are the source of `keys.h`, so run `./build.sh` after changing them or any C++ file. It needs the SuperCollider plugin headers and the `aarch64` and `armhf` cross compilers.
+- `lib/plugin/`: the DSP, two UGens in C++ (`voice.h` for grains, filters and live input, `effects.h` for the effects, `transform.h` for Wavesets and Spectral, `remap.h` for Remap, `dirt.h` for Drive and Fuzz, `spiral.h` for Spiral). The key lists in `engine_twins.sc` are the source of `keys.h`, so run `./build.sh` after changing them or any C++ file. It needs the SuperCollider plugin headers and the `aarch64` and `armhf` cross compilers.
 
 ## credits
 

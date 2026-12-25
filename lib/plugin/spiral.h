@@ -1,5 +1,6 @@
 #pragma once
 #include "dirt.h"
+#include "remap.h"
 
 template <class V> INL V soft(V y) {
     const V q = ab(y), m = vmax(q, V{} + .5f);

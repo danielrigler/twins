@@ -1,7 +1,7 @@
 #pragma once
 #include "spiral.h"
 
-enum { F_CRUSH, F_RESO, F_FOLD, F_RING, F_SHAPE, F_DRIVE, F_FUZZ, F_GLITCH, F_WAVES, F_TAPE, F_REEL, F_WOB, F_LOSSG, F_CHEW, F_LOSS, F_SUB, F_SUPER, F_SPEC, F_SHIM, F_PRISM, F_ROT, F_STCH, F_VIBE, F_DIM, F_HAAS, F_OTT, F_SPIRAL, F_HALO, F_DELAY, F_PLATE, F_BIB, F_CITY, F_GALAX, F_WIDTH, F_MONO, F_LIM, NFX };
+enum { F_CRUSH, F_RESO, F_FOLD, F_RING, F_SHAPE, F_DRIVE, F_FUZZ, F_GLITCH, F_WAVES, F_TAPE, F_REEL, F_WOB, F_LOSSG, F_CHEW, F_LOSS, F_SUB, F_SUPER, F_SPEC, F_REMAP, F_SHIM, F_PRISM, F_ROT, F_STCH, F_VIBE, F_DIM, F_HAAS, F_OTT, F_SPIRAL, F_HALO, F_DELAY, F_PLATE, F_BIB, F_CITY, F_GALAX, F_WIDTH, F_MONO, F_LIM, NFX };
 
 struct Gate { Ramp r; float age; int on, dirty; };
 
@@ -94,6 +94,7 @@ struct Fx {
     struct Glitch { bool on, rev; int cool, left, el; float len, dur, ps, ph; Lag la; Ramp g; } gl;
     Waves wv;
     Spectral<4096, 48> sx;
+    Remap<4096> rm;
     struct Dub { f2 x1, y, p, i; };
     struct TapeS { Dub d; f2 hy, dk, p1, q1, hb, la; i2 was; Svf b1, b2; };
     struct Tape { Dub d; TapeS s; f2 g[10]; Lag l[9]; Ramp in, out, hm; float sw[2], nm[2]; f2 dl; } ta;
@@ -154,6 +155,7 @@ struct Fx {
     struct Tight { uint32_t o, m, d; } cl[12][6];
     Waves::Mem wvL;
     Spectral<4096, 48>::Mem sxM;
+    Remap<4096>::Mem rmM;
     Line2<16384> gA, gE;
     Line2<8192> gB, gF, gG, gI;
     Line2<4096> gC, gH, gJ;
@@ -164,6 +166,7 @@ struct Fx {
         k.sr = sr; k.isr = 1. / sr; k.dt = nn / sr; k.cr = sr / nn; n = nn;
         rng.s = 0x2545F491u ^ (uint32_t)(size_t)this;
         sx.setup(sxM, rng);
+        rm.setup(k.sr);
         share = wt.a = wt.b = .5f;
     }
 
@@ -204,6 +207,7 @@ struct Fx {
         case F_GLITCH: SPAN(glR, glR);
         case F_WAVES: SPAN(wvL, wvL);
         case F_SPEC: SPAN(sxM.hist, sxM.loud);
+        case F_REMAP: SPAN(rmM.in, rmM.was);
         case F_WOB: SPAN(woL, woL);
         case F_TAPE: SPAN(taL, taL);
         case F_LOSSG: SPAN(loL, loL);
@@ -235,6 +239,7 @@ struct Fx {
         case F_GLITCH: zero(gl); break;
         case F_WAVES: zero(wv); break;
         case F_SPEC: sx.fresh(); break;
+        case F_REMAP: rm.fresh(); break;
         case F_TAPE: zero(ta); break;
         case F_REEL: zero(rl); break;
         case F_WOB: zero(wo); break;
@@ -286,6 +291,7 @@ struct Fx {
     void glitch(f2* x);
     void waves(f2* x);
     void spectral(f2* x);
+    void remap(f2* x);
     void tape(f2* x);
     void reel(f2* x);
     void wobble(f2* x);

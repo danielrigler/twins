@@ -14,7 +14,7 @@ Engine_twins : CroneEngine {
 			fuzz_mix, fuzz_octave, fuzz_gain, fuzz_tone, fuzz_bias, fuzz_up,
 			glitch_ratio, glitch_mix, glitch_min_length, glitch_max_length, glitch_maxstutters, glitch_reverse, glitch_pitch, glitch_gate, glitch_decay, glitch_r1, glitch_r2, glitch_r3, glitch_r4,
 			ws_mix, ws_size, ws_repeat, ws_shuffle, ws_flip, ws_pitch, ws_skip, ws_melt, ws_grit,
-			spec_mix, spec_blur, spec_thin, spec_scatter, spec_freeze,
+			spec_mix, spec_blur, spec_thin, spec_scatter, spec_freeze, remap_mix, remap_stretch, remap_center,
 			tape_mix, tp_in, tp_tilt, tp_shape, tp_flut, tp_speed, tp_bias, tp_bump, tp_freq, tp_out, reel_mix,
 			wobble_mix, wobble_amp, wobble_rpm, flutter_amp, flutter_freq, flutter_var,
 			genloss_mix, chew_depth, chew_freq, chew_variance, lossdegrade_mix, tape_pos,

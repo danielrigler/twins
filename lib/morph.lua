@@ -21,7 +21,8 @@ analogdrive_mix analogdrive_drive analogdrive_tone analogdrive_mode analogdrive_
 spiral_rise spiral_glide spiral_span spiral_tone spiral_spin genloss_mix fuzz_mix fuzz_octave fuzz_gain fuzz_tone fuzz_bias fuzz_up sub_mix super_mix sub_detune
 reel_mix ott_mix vibe_mix vibe_drift halo_mix halo_time halo_fb halo_depth halo_rate halo_sat halo_tone halo_lowcut clock_sync_halo_div
 prism_mix prism_tone prism_color prism_crisp prism_motion prism_ring
-ws_mix ws_size ws_repeat ws_shuffle ws_flip ws_pitch ws_skip ws_melt ws_grit spec_mix spec_blur spec_thin spec_scatter]]
+ws_mix ws_size ws_repeat ws_shuffle ws_flip ws_pitch ws_skip ws_melt ws_grit spec_mix spec_blur spec_thin spec_scatter
+remap_mix remap_stretch remap_center]]
 
 local DIV = {"1density_div", "2density_div"}
 local items, item_of = {}, {}
