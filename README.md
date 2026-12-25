@@ -1,8 +1,19 @@
 # twins
 
-Dual granular sample player for [monome norns](https://monome.org/docs/norns/). Two voices, a big effects chain, assignable LFOs, morphing, arp, MIDI and live input. Fully playable from the norns keys and encoders alone.
+Dual granular sample player for [monome norns](https://monome.org/docs/norns/). Two voices, a big effects chain, 16 assignable LFOs, morphing, arp, MIDI and live input. Fully playable from the norns keys and encoders alone.
 
 ![twins](https://llllllll.co/uploads/default/original/3X/d/4/d4f2077ef24aeceebba416defd2e1cce5140f37a.png)
+
+- two granular voices from files, live buffers or direct input
+- pitch layers, grain glide, slices, ratcheting, five grain envelopes
+- LFOs on every main control, straight from the keys
+- randomize, evolve, symmetry, linked mode, undo and redo
+- morphing between two complete states, including the LFOs
+- clock sync, beat repeat, arp, MIDI notes, bend and mod wheel
+- more than 20 effects, including five reverbs
+- bounce to a voice or in place, preset browser
+
+**Contents:** [install](#install) · [quick start](#quick-start) · [controls](#controls) · [screen](#screen) · [main parameters](#main-parameters) · [samples and live input](#samples-and-live-input) · [granular](#granular) · [LFOs](#lfos) · [randomize and evolve](#randomize-and-evolve) · [morphing](#morphing) · [playing modes](#playing-modes) · [clock sync](#clock-sync) · [arp](#arp) · [MIDI](#midi) · [bounce](#bounce) · [effects](#effects) · [presets](#presets) · [other](#other) · [structure](#structure)
 
 ## install
 
@@ -10,52 +21,273 @@ Dual granular sample player for [monome norns](https://monome.org/docs/norns/). 
 ;install https://github.com/danielrigler/twins
 ```
 
-Restart norns. On first launch twins installs its engine plugin, which is included, so no download is needed: press `K3`, then `K3` again to restart.
+Enter this in maiden, then restart norns. On first launch twins installs its engine plugin, which is included, so no download is needed: press `K3`, then `K3` again to restart. The same screen appears after an update that changes the plugin.
 
-Requires norns or norns shield. If you hear crackles, turn off some effects or lower *Grain Limit* under `PARAMS > OTHER`.
+To update, use `PARAMS > OTHER > Check for Updates`. `Auto Update Check` looks for updates at every start.
+
+Requires norns or norns shield. If you hear crackles, turn off some effects or lower `Grain Limit` under `PARAMS > OTHER`. Spectral, prism, the cybercity reverb and tape sim need the most.
+
+## quick start
+
+1. In `PARAMS`, pick a file for `S1` and `S2`, or use `Random Tapes`.
+2. Move through the rows with `K2` / `K3` and change them with `E2` (voice 1) and `E3` (voice 2).
+3. Press `K1+K2` or `K1+K3` to randomize a voice, `K1+K2+K3` to undo.
+4. Hold `K2` or `K3` and turn `E2` to put an LFO on the selected parameter.
+5. Hold `K2+K3` and turn `E1` / `E2` / `E3` for reverb, delay and shimmer.
 
 ## controls
 
+*Hold* means one second.
+
 | | |
 | --- | --- |
-| `E1` | Master Volume |
+| `E1` | Master volume |
 | `E2` / `E3` | Selected parameter, voice 1 / 2 |
-| `K2` / `K3` | Navigate |
-| `K1+E1` | Crossfade (Morph when morph mode is on) |
+| `K2` / `K3` | Move up / down through the parameters |
+| `K1+E1` | Crossfade between the voices (Morph while morph mode is on) |
 | `K1+E2` / `E3` | Volume, voice 1 / 2 |
-| `K2` / `K3` `+E1/E2/E3` | LFO rate / depth / offset of selected parameter, voice 1 / 2 |
+| `K2` / `K3` `+E1/E2/E3` | LFO rate / depth / offset of the selected parameter, voice 1 / 2 |
 | `K1+K2` / `K3` `+E1/E2/E3` | Volume LFO, voice 1 / 2 |
 | `K2+K3+E1/E2/E3` | Reverb / Delay / Shimmer |
 | `K1+K2` / `K1+K3` | Randomize voice 1 / 2 |
-| `K2+K3` | Lock selected parameter |
+| `K2+K3` | Lock the selected parameter |
 | `K1+K2+K3` | Undo |
 | `K1` hold | Morph mode |
 | `K2` hold | Linked mode |
 | `K3` hold | Symmetry |
-| `K2+K3` hold | Add random LFO (filter row: switch LPF / HPF) |
+| `K2+K3` hold | Add random LFOs (filter row: switch LPF / HPF) |
 | `K1+K2` hold | Clock sync |
 | `K1+K3` hold | Arp |
 | `K1+K2+K3` hold | Randomize arp |
 
-## notes
+## screen
 
-- Load samples at the top of `PARAMS`, live input under `LIVE!`, MIDI under `MIDI/SYNC`.
-- *Dry Mode* turns off granular processing, so twins works as a plain sample player with effects.
-- The LPF, HPF and tilt EQ can each sit before or after the sound-shaping effects (bitcrush to multiband, including shimmer): see `FILTER > Position` and `EQ > Tilt Position` (both default to before). After still means before spiral, halo, delay and reverb, so tails ring out when you close the filter. Each voice keeps its own settings either way. Bass, mid and treble always come before the effects.
-- `Prism` adds clean, in-tune highs one octave, an octave and a fifth, and two octaves above the sound. `Tone` sets how high it starts, `Color` goes from round (octave) to glassy (two octaves), `Crisp` adds bite to the attacks, `Motion` lets the layers drift in level and stereo, and `Ring` is the tail (at the minimum there is none, which also saves CPU). Already bright sounds get less of it, so they don't turn harsh.
-- `Drive` is a two-stage tube-style overdrive. Lows and highs are driven separately, so chords and bass stay clear. `Drive` goes from light warmth to full saturation at about the same loudness, `Style` from a warm tube (0) to a hard crunch (100), and `Tone` sets the top end.
-- `Fuzz` is thick and sustained. `Gain` sets the sustain, `Bias` starves the circuit: higher values get nasal, then sputter and gate as notes fade. `Sub Octave` adds the octave below, `Octave Up` the octave above, and `Tone` goes from dark over scooped to bright.
-- `Wavesets` cuts the sound into tiny pieces where the wave crosses zero, then repeats and rearranges them. New sound always plays first, without delay, and attacks always break through. `Size` goes from single waves (buzzing, robotic) to longer fragments, `Repeat` is the most times a piece can repeat, `Shuffle`, `Flip`, `Pitch` and `Skip` are the chances that the repeats come from an earlier piece, run backwards, jump in pitch or fall silent. `Melt` blends the pieces into each other, `Grit` goes from smooth loop points to rough ones.
-- `Spectral` splits the sound into partials. `Blur` turns them into long tails, `Thin` keeps only the strongest until a ghostly melody is left, `Scatter` delays each part of the spectrum by a different time, and `Freeze` holds the sound. It has a latency of about 0.1 s.
-- `Spiral` is a tempo-synced echo where every repeat moves one step further up or down (`Rise`). When it reaches the edge of its range it folds back and keeps going, like an endless staircase. `Span` sets how far it travels before folding, `Feedback` how many steps you hear (near 100 % it goes on for a long time), `Glide` bends the pitch further along the way for four divisions after each attack, `Tone` sets how bright the repeats stay, and `Spin` moves them around the stereo field.
-- The *galactic* reverb is a huge, wide space for pads and drones. `Size` goes from a small room to a vast space, `Damping` darkens the sound right away without shortening the tail, and `Mod Depth` / `Mod Rate` set the slow stereo detune that makes it wide. While frozen it keeps its size.
-- `Tape Sim` is Airwindows ToTape9. Turning it on shows its controls: `Tape Input` is how hard you hit the tape, `Tape Output` the level after it, `Tilt` and `Shape` set the tone, `Bias` above 57 % soaks up highs (near 100 % it swallows the sound) and below 50 % gets grainy, and `Head Bump` / `Head Freq` set the bass boost. The defaults are close to the fixed settings of earlier versions, 1 dB hotter. The wow and flutter settings of `Wobble` show up once `Wobble` is above 0.
-- cybercity's `Position` moves you through the space: 100 % is the far seats with a big, late wash, lower values bring early echoes closer, brighter and stronger and push the tail back.
-- The bib reverb's `Shimmer` works both ways: positive values bloom an octave up, negative values an octave down, and 0 is off.
-- *Grain Glide* bends the pitch of every grain while it plays. *Slices* locks grain start points to an even grid of 2 to 64 slices, so *Jitter* jumps between slices. Both are under `GRANULAR`.
-- Presets: *Save Preset* / *Preset Browser* in `PARAMS`.
-- Bounces and saved live buffers go to `dust/audio/tape/twins/`.
-- Updates: `PARAMS > OTHER > Check for Updates`.
+- The five upper rows are jitter, size, density, pitch and spread. The bottom row is seek, and turns into speed, pan, EQ or filter when you select those.
+- Seek shows the waveform, the playhead and every grain as it plays.
+- The bars at the left and right edges are volume and level of each voice, the marks at the top are the pan positions, with the grains around them.
+- Small icons at the top show active effects and modes, brighter means more.
+- A bar under a value means an LFO is moving it, a padlock means it is locked.
+
+## main parameters
+
+| | |
+| --- | --- |
+| Jitter | How far from the playhead grains may start |
+| Size | Grain length |
+| Density | Grains per second, or a note value with clock sync |
+| Pitch | In semitones, snapped to the scale in `PARAMS > PITCH` |
+| Spread | How wide grains are placed in stereo |
+| Seek | Position of the playhead |
+| Speed | How fast the playhead moves, also backwards. At 0 it stands still |
+| Pan | Position of the voice |
+| EQ | Tilt from the encoders, `Bass`, `Mid` and `Treble` in the menu |
+| LPF / HPF | Filters per voice, `Q` in the menu |
+
+`PARAMS > PITCH` sets the scale (`Pitch Quantize`) and a glide between pitches (`Pitch Lag`). `PARAMS > LIMITS` sets the range that randomize and LFOs use for each parameter.
+
+## samples and live input
+
+wav, aif and flac, mono or stereo, up to about 5:49 at 48 kHz. `Random Tapes` loads random files from anywhere in `dust/audio`, `Random Tape 1` / `2` under `OTHER` only one voice.
+
+`PARAMS > LIVE!`
+
+| | |
+| --- | --- |
+| `Live Buffer 1` / `2` | Records the input into a loop that the voice plays as grains |
+| `Overdub` | 100 % replaces the loop on each pass, lower keeps more of the old sound |
+| `Buffer Length` | 0.05 to 10 s |
+| `Buffer1 to Tape` / `Buffer2 to Tape` | Saves the loop as a file |
+| `Direct 1` / `2` | Sends the input straight into EQ, filter and effects, without grains |
+| `Input Mode` | Stereo or mono |
+| `Dry Mode` | Plays both voices as plain samples at normal speed, effects stay on |
+
+The norns input monitor is off while twins is running.
+
+## granular
+
+`PARAMS > GRANULAR`, separate for each voice.
+
+| | |
+| --- | --- |
+| `Mix` | Blends grains with the plain sample |
+| `Subharmonics` / `Overtones` | Add grains one to three octaves below, one or two above |
+| `Smooth Sub` | Longer grains for the subharmonics, for a steadier bass |
+| `Pitch Variation` | Chance that a grain jumps in pitch, up (positive) or down (negative) |
+| `Pitch Quantize` | The notes these jumps can land on |
+| `Grain Glide` | Bends the pitch of every grain while it plays |
+| `Slices` | Grains only start at 2 to 64 evenly spaced points, so jitter jumps between slices |
+| `Size Variation` / `Amp Variation` | Random length and level |
+| `Reverse` | Chance that a grain plays backwards |
+| `Density Mod` | Lets the density wander upwards |
+| `Ratcheting` | Chance of a second grain halfway to the next one |
+| `Grain Envelope` | Sine, Tukey, Perc., ADSR or Random |
+| `Trigger Probability` | Chance that a grain plays at all |
+| `Pitch Mode` | `independent`, or `match speed` so pitch follows speed like tape |
+
+## LFOs
+
+There are 16 LFOs. Hold `K2` (voice 1) or `K3` (voice 2) and turn `E2` to create one on the selected parameter, turn it back to zero to remove it. Holding `K2+K3` puts random LFOs on the selected row for both voices.
+
+`PARAMS > LFO` shows all of them with target, shape (sine, random, square, walk), depth, offset and frequency, and has:
+
+- `Freq Scale` / `Depth Scale`: change all at once (depth leaves pan and volume alone)
+- `Sine LFOs`: makes all of them sines
+- `Pause`: holds everything where it is
+- `Manual Edit`: what happens when you turn a control that has an LFO. Either the LFO stops, or you move its center
+- `Assign to Selection`, `RaNd0m1ze!`, `Clear All`
+
+## randomize and evolve
+
+`K1+K2` / `K1+K3` gives one voice new values, new LFOs and new granular settings. It also changes the EQ of that voice and the character of wobble, delay, shimmer and halo, but not their mix. The scale can change too, `Lock Parameters` under `PITCH` keeps it.
+
+- **Transition Time** under `OTHER` sets how long the change takes: under a second, about 10 s or about 27 s.
+- **Locks:** `K2+K3` locks the selected parameter. `PARAMS > LOCKING` has them per voice, and most effect groups have `Lock Parameters`. The filters and the reverb are locked by default. `Lock All Effects` is under `OTHER`.
+- **ACTIONS:** `More+` and `Less-` raise or lower speed, jitter, size and density together. `UNDO` and `REDO` go back 8 steps and cover randomizing, LFO changes from the menu or `K2+K3`, arp patterns, `More+`, `Less-` and `Clear All`.
+- **EVOLVE:** `Evolve!` lets settings drift slowly around where they are. `Evolution Range` is how far, `Evolution Rate` how fast, and each group can be left out. Only effects that are on take part.
+
+## morphing
+
+Morph blends between two states, A and B, including the LFOs and effects.
+
+1. Hold `K1` to turn morph mode on. You are at A.
+2. Turn `K1+E1` all the way to B and change things, or randomize.
+3. Turn `K1+E1` to move between them.
+
+At either end you edit that end. `PARAMS > MORPHING` also has `Morph Target A`, `Morph Target B` (store the current sound there) and `Delete Morph Data`.
+
+## playing modes
+
+- **Linked mode** (`K2` hold): size, density and pitch move together, so the texture stays equally dense. Higher pitch means shorter and faster grains.
+- **Symmetry** (`K3` hold): what you do to one voice happens to the other too. Pan is mirrored. `PARAMS > SYMMETRY` can also copy parameters or samples from one voice to the other.
+
+## clock sync
+
+Hold `K1+K2`, or use `PARAMS > MIDI/SYNC`. Density then moves in note values, LFOs follow `LFO Division 1` / `2` as sines, `Delay Division` and `Halo Division` set those times, and speed follows the tempo.
+
+`Beat Repeat` sends both playheads back to their seek position every `Repeat Division`, with or without clock sync. `Transport` lets MIDI or clock start and stop control the voices.
+
+## arp
+
+Hold `K1+K3` to start it, hold all three keys for a new pattern. Each step has a pitch in the current scale, a level (or a rest) and a chance to double.
+
+`Steps` (1 to 8), `Order` (up, down, up/down, random), `Octaves`, and `Overlap` for longer notes. `Twin` sets what voice 2 plays: the same, half a pattern later, or a mirrored melody. The speed comes from each voice's density, and `Ratcheting` makes steps double more often.
+
+## MIDI
+
+`PARAMS > MIDI/SYNC`
+
+| | |
+| --- | --- |
+| `Drone Mode` | ON: voices always sound and notes change their pitch. OFF: notes open and close them with `Attack` and `Release` |
+| `MIDI control` | `both` play the same note, `paraphonic` shares notes between the voices, `voice 1` / `voice 2` plays only that one, always with attack and release |
+| `Velocity` | Notes set the level |
+| `Mod Wheel to` | Morph, reverb or delay |
+| `Bend Range` | Up to 24 semitones |
+| `MIDI Device` / `MIDI Channel` | Which input to listen to |
+
+Middle C (60) plays the pitch you have set. All parameters can also be mapped to MIDI controllers in the norns menu.
+
+## bounce
+
+`Bounce!` in `PARAMS > BOUNCE` records the voices or the whole mix and loads the result back as a sample. Files go to `dust/audio/tape/twins/`.
+
+| | |
+| --- | --- |
+| `Bounce to` | `voice 1` records everything into one sample and empties voice 2, `in place` records each voice separately |
+| `Source` | `dry` voices without effects, or the `final mix`. In place is always dry |
+| `Volume` | Dry bounces before or after the volume controls |
+| `Length` / `Crossfade` | Loop length, and how long the end fades into the start |
+| `Reset After` | Sets voices back to plain playback. After a final mix, or with `both`, it also turns off all effects except reverb |
+| `Delete Unused Files` | Deletes bounces that no voice and no preset uses |
+
+## effects
+
+Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects are off at `Mix` 0 and then use no CPU.
+
+**Order:** voices (with EQ and filters) > bitcrush > resonate > wavefold > ringmod > shaper drive > drive > fuzz > glitch > wavesets > tape > octaver > spectral > shimmer > prism > rotation > chorus > multiband > haas > spiral > halo > delay > reverb > width > mono bass > limiter.
+
+`FILTER > Position` and `EQ > Tilt Position` can move the filters and the tilt EQ after multiband. That is still before spiral, halo, delay and reverb, so tails ring out when you close the filter. Each voice keeps its own settings either way.
+
+### space
+
+- **R3VERB:** five types. `Decay` is the length of the tail, `Damping`, `Pre Delay`, `Mod Depth` and `Mod Rate` shape it where the type has them. `Delay > Reverb` sets how much of the delay and halo goes into the reverb, `Freeze` holds the tail forever.
+  - `system`: the norns reverb, with `Pre-delay`, `LPF`, `Low Time`, `Mid Time` and `Damping`
+  - `dattorro`: classic plate
+  - `bib`: lush, with a built-in `Shimmer` that blooms an octave up (positive) or down (negative)
+  - `cybercity`: big halls whose tail grows with louder input. `Position` goes from close and bright to the far seats with a big, late wash
+  - `galactic`: huge and wide, for pads and drones. `Size` goes from a small room to a vast space, `Damping` darkens it, `Mod Depth` and `Mod Rate` set the slow stereo detune
+- **DELAY:** up to 5 s, set by hand, with `TAP!` or by clock sync. `L/R Ratio` gives each side its own time, `Mod Depth` / `Mod Freq` add wobble, `Ping-Pong` moves the repeats across the stereo field, `Ducking` keeps them out of the way while something plays. `Feedback` above 100 % builds up.
+- **HALO:** two warm, saturated echoes, at the set time and at three quarters of it. `Depth` and `Rate` move them, `Saturation`, `Tone` and `Low Cut` set the color.
+- **SPIRAL:** an echo in time with the clock, where every repeat moves one step further up or down (`Rise`). At the edge of its range it folds back and keeps going, like an endless staircase. `Division` sets the time, `Span` how far it travels first, `Feedback` how many steps you hear, `Glide` bends the pitch along the way, `Tone` sets the brightness and `Spin` moves the repeats around you.
+
+### pitch and highs
+
+- **SHIMMER:** pitch-shifted echoes, two octaves down to two up (`Pitch Shift`). `HPF` sets what gets shifted, `LPF` how bright it is, `Variance` detunes at random, `Delay` and `Feedback` stretch it. `Mix Mod` lets the amount wander.
+- **PRISM:** clean, in-tune highs one octave, an octave and a fifth, and two octaves above the sound. `Tone` sets how high it starts, `Color` goes from round to glassy, `Crisp` adds bite to attacks, `Motion` lets the layers drift, `Ring` is the tail. Bright sounds get less of it.
+- **OCTAVER:** `Up` and `Down` add an octave, `Detune` widens it.
+
+### distortion
+
+- **DRIVE:** two-stage tube-style overdrive that keeps chords and bass clear. `Drive` is the amount, `Style` goes from warm tube to hard crunch, `Tone` sets the top end. `Mix Mod` lets the amount wander.
+- **FUZZ:** thick and sustained. `Gain` sets the sustain, `Bias` starves the circuit, so it gets nasal, then sputters and gates. `Sub Octave` and `Octave Up` add octaves, `Tone` goes from dark over scooped to bright.
+- **BITCRUSH:** lowers sample `Rate` and `Bits`. `Mix Mod` lets the amount wander.
+- **WAVEFOLD:** folds the wave back on itself. `Drive` adds folds, `Symmetry` makes them lopsided.
+- **RINGMOD:** metallic to tremolo depending on `Freq`, `Sweep` keeps it moving.
+- **MULTIBAND:** `Comp` is a three-band compressor that brings up quiet detail.
+
+### tape
+
+- `Tape Sim`: Airwindows ToTape9. `Tape Input` is how hard you hit the tape, `Tape Output` the level after it, `Tape Tilt` and `Tape Shape` the tone, `Tape Flutter` and `Tape Flutter Speed` the movement, `Head Bump` and `Head Freq` the bass boost. `Tape Bias` above 57 % soaks up highs, below 50 % it gets grainy.
+- `Saturation` and `Shaper Drive`: two simple, soft ways to add warmth.
+- `Wobble`: wow and flutter. `Wow Depth`, `Wow Speed`, `Flutter Depth`, `Flutter Speed` and `Flutter Var` appear once it is on.
+- `More Tape`: a worn cassette with hiss, dull highs and an unsteady motor.
+- `Chew`: crumpled tape. `Chew Freq.` is how often it catches, `Chew Var.` how irregular that is.
+- `Loss / Degrade`: the dull, uneven sound of old, badly stored tape.
+
+### texture
+
+- **WAVESETS:** cuts the sound where the wave crosses zero, then repeats and rearranges the pieces. `Size` goes from buzzing single waves to longer fragments, `Repeat` is the most repeats, `Shuffle`, `Flip`, `Pitch` and `Skip` are the chances for an earlier piece, a reversed one, a jump in pitch or silence. `Melt` blends the pieces, `Grit` roughens them. Attacks always come through.
+- **SPECTRAL:** works on single partials. `Blur` turns them into long tails, `Thin` keeps only the strongest, `Scatter` delays each part of the spectrum differently, `Freeze` holds the sound. Adds about 0.1 s of latency.
+- **GLITCH:** catches short pieces and stutters them. `Glitch` is how often, `Min Length`, `Max Length` and `Max Stutters` set the pieces, `Reverse Prob`, `Pitch Prob`, `Gate` and `Decay` shape them.
+- **RESONATE:** five tuned resonators. `Root` and `Voicing` set the chord (`scale` follows `Pitch Quantize`), `Decay` how long it rings, `LPF` how bright it is.
+
+### tone and stereo
+
+- **FILTER:** `LPF`, `HPF` and `Q` per voice.
+- **EQ:** `Bass`, `Mid`, `Treble` and `Tilt` per voice.
+- **CHORUS:** `Dimension` is wide and subtle, `Stereo Chorus` classic, `Vibe` a slow, drifting detune with `Vibe Drift` as its speed.
+- **STEREO:** `Stereo Width`, `Haas Effect` (right side slightly late), `Binaural Pan` (natural panning for headphones), `Rotation` (turns the stereo field), `Mono Bass` (everything below 200 Hz in the middle).
+
+## presets
+
+`Save Preset` in `PARAMS` stores everything under a random name: samples, settings, LFOs, morph targets, arp and tempo. Recordings from a live buffer are only included if you saved and loaded them as a file.
+
+`Preset Browser`
+
+| | |
+| --- | --- |
+| `E2` | Choose |
+| `E3` | What `K3` does: load, edit (rename) or save (overwrite) |
+| `K3` / `K2` / `K1` | Do it / delete / exit |
+| `E1` right, then `E2` | Move the preset in the list, `E1` left to finish |
+
+When renaming, `E2` sets the number and `E3` picks a new random name. `K2` switches to typing: `E2` moves the cursor, `E3` changes the letter, `E1` deletes.
+
+Presets are in `dust/data/twins/`.
+
+## other
+
+`PARAMS > OTHER`
+
+| | |
+| --- | --- |
+| `Dry Mode` | Bypasses everything (grains, LFOs, effects, arp, sync) and brings it back when you turn it off |
+| `Unload All Audio` | Empties both voices and the live buffers |
+| `Normalize Load` | Evens out the level of loaded files |
+| `Output Limiter` | Catches peaks at the very end |
+| `Grain Limit` | Fewer grains at once saves CPU |
+
+Below these are volume, pan, speed, density, pitch, jitter, size, spread and seek for both voices, handy for MIDI mapping.
 
 ## structure
 
@@ -63,8 +295,10 @@ Requires norns or norns shield. If you hear crackles, turn off some effects or l
 - `lib/params.lua`: all parameters
 - `lib/control.lua`: keys, encoders, randomize
 - `lib/ui.lua`: screen, redraws only what changed at 60 Hz
-- `lib/lfo.lua`, `morph.lua`, `arp.lua`, `clocksync.lua`, `midi.lua`, `rand.lua`: modulation
-- `lib/fx.lua`: effect icons and menu order
+- `lib/lfo.lua`, `morph.lua`, `arp.lua`, `clocksync.lua`, `midi.lua`, `rand.lua`: modulation, MIDI, randomize and evolve
+- `lib/fx.lua`, `dry.lua`: effect icons, menu order, dry modes
+- `lib/tape.lua`, `presets.lua`, `undo.lua`: files, bounce, presets, undo
+- `lib/installer.lua`: plugin install and updates
 - `lib/engine_twins.sc`: loads samples and passes values to the plugin
 - `lib/plugin/`: the DSP, two UGens in C++ (`voice.h` for grains, filters and live input, `effects.h` for the effects, `transform.h` for Wavesets and Spectral, `dirt.h` for Drive and Fuzz, `spiral.h` for Spiral). The key lists in `engine_twins.sc` are the source of `keys.h`, so run `./build.sh` after changing them or any C++ file. It needs the SuperCollider plugin headers and the `aarch64` and `armhf` cross compilers.
 
