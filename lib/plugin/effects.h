@@ -46,7 +46,15 @@ void Fx::crush(f2* x) {
 }
 
 void Fx::reso(f2* x) {
-    if (!open(F_RESO, G[G_resonator_mix])) return;
+    const int type = G[G_resonator_type] > 0;
+    if (!open(F_RESO, type == re.type ? G[G_resonator_mix] : 0)) { re.type = type; return; }
+    if (re.type) {
+        f2 w[NB];
+        wire.tune(G + G_resonator_f1, G[G_resonator_decay], G[G_resonator_tone], k);
+        wire.run(wires, t, x, w, n, k);
+        eqp(F_RESO, x, w);
+        return;
+    }
     const float dc = G[G_resonator_decay];
     float m[NB], o[NB];
     EACH m[j] = sum(x[j]) * .15f;
@@ -489,40 +497,35 @@ void Fx::loss(f2* x) {
     eqp(F_LOSS, x, w);
 }
 
-template <class V> INL V lap(V d) { return d >= 4096.f ? d - 4096.f : d < 0.f ? d + 4096.f : d; }
-
 void Fx::octaver(f2* x) {
-    const float ms = G[G_sub_mix], mu = G[G_super_mix], dt = G[G_sub_detune], cm = dt * .6f;
-    const bool a = open(F_SUB, ms, .09f), b = open(F_SUPER, mu, .09f);
-    if (!a && !b) { if (gate[F_SUB].age > 0) { gate[F_SUB].age = 0; zero(ocL); } return; }
-    f2 tap[NB];
-    float m[NB];
-    EACH { tap[j] = x[j]; m[j] = sum(x[j]) * .5f; }
-    ocL.put(t, m, n);
+    const float ms = G[G_sub_mix], mu = G[G_super_mix];
+    const bool a = open(F_SUB, ms), b = open(F_SUPER, mu);
+    if (!a && !b) return;
+    static const float gn[2] = {3.45f, 2.7f}, lp[2] = {.89f, .3f}, rt[2] = {.53f, .71f};
+    f2 dry[NB];
+    float m[NB], y[NB], v[2][NB];
+    EACH { dry[j] = x[j]; m[j] = sum(x[j]) * .5f; }
     float k0 = 1, k1 = 1;
-    static const float base[2] = {.5f, -1.f}, dep[2] = {.0075f, .03f}, gn[2] = {2.5f, 2.1f}, lp[2] = {.89f, .425f};
     for (int q = 0; q < 2; ++q) {
         if (!(q ? b : a)) continue;
         Oct& o = oc[q];
-        o.t.to(ms + mu, .04f, k);
-        const float s[2] = {base[q] + (.5f * sinf(TAU * o.o[0].to(.53f, k)) - 1.f) * dt * dep[q], base[q] + (.5f * sinf(TAU * o.o[1].to(.71f, k) + 1.f) + 1.f) * dt * dep[q]};
-        const float g = gn[q] / sqrtf(cm * cm + 1.f), c = powf(lp[q], 44100.f * k.isr), u0 = 1.f / greater(o.t.a, 1), u1 = 1.f / greater(o.t.b, 1), du = (u1 - u0) / n;
         const Ramp& r = gate[q ? F_SUPER : F_SUB].r;
-        const float dr1 = r.d(n);
-        k0 -= r.a * u0;
-        k1 -= r.b * u1;
-        float v[2][NB];
+        o.t.to(ms + mu, .04f, k);
+        const float dt = o.w.to(G[G_sub_detune], .1f, k), ph = TAU * o.o.to(rt[q], k), c = powf(lp[q], 44100.f * k.isr), u0 = 1.f / greater(o.t.a, 1), du = (1.f / greater(o.t.b, 1) - u0) / n, dr = r.d(n);
+        if (q) { up.run(m, y, n); top.run(m, y, n); } else down.run(m, y, n);
+        EACH4 st(y + j, csoft(ld(y + j) * gn[q]));
+        float z = o.z;
+        EACH y[j] = z += (y[j] - z) * (1.f - c);
+        o.z = z;
+        ocL[q].put(t, y, n);
         for (int i = 0; i < 2; ++i) {
-            EACH4 {
-                const f4 d = lap(o.p[i] + s[i] * ((f4){0, 1, 2, 3} + (float)j) + i * 2048.f), e = lap(d - 2048.f), y = ocL.pick(t + j, e);
-                st(v[i] + j, y + (ocL.pick(t + j, d) - y) * (1.f - ab(d - 2048.f) * 4.8828125e-4f));
-            }
-            o.p[i] = lap(o.p[i] + s[i] * n);
+            o.d[i].set((4.f + dt * (235.f + 230.f * sinf(ph + i * 2.83f))) * k.sr / 48000.f);
+            if (o.d[i].a == 0) o.d[i].a = o.d[i].b;
+            ocL[q].template sweep<false>(t, o.d[i], v[i], n);
         }
-        EACH {
-            const f2 w = {v[0][j], v[1][j]}, y = o.lp(csoft((w + swap(w) * cm) * g), c);
-            x[j] += (y - tap[j] * (u0 + du * j)) * (r.a + dr1 * j);
-        }
+        EACH x[j] += ((f2){v[0][j], v[1][j]} - dry[j] * (u0 + du * j)) * (r.a + dr * j);
+        k0 -= r.a * u0;
+        k1 -= r.b * (u0 + du * n);
     }
     keep(k0, k1);
 }
@@ -1328,7 +1331,7 @@ void Fx::deck(f2* x, int place) {
 
 void Fx::next(f2* x) {
     ga = gb = 1;
-    reso(x); fold(x); ring(x); shape(x); drive(x); fuzz(x); crush(x); glitch(x); waves(x); deck(x, 0); octaver(x);
+    crush(x); reso(x); fold(x); ring(x); shape(x); drive(x); fuzz(x); glitch(x); waves(x); deck(x, 0); octaver(x);
     spectral(x); remap(x); shimmer(x); prism(x); chorus(x); vibe(x); dimension(x); ott(x); filter(x); haas(x);
     level.to(G[G_master], .1f, k);
     gain(x, level.a, level.d(n), n);

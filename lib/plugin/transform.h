@@ -141,11 +141,8 @@ struct Waves {
     }
 };
 
-INL f4 rsq(f4 x) {
-    f4 y = (f4)(0x5f1ffff9 - ((i4)x >> 1));
-    y *= .703952253f * (2.38924456f - x * y * y);
-    return y * (1.5f - .5f * x * y * y);
-}
+INL f4 rs1(f4 x) { const f4 y = (f4)(0x5f1ffff9 - ((i4)x >> 1)); return y * (.703952253f * (2.38924456f - x * y * y)); }
+INL f4 rsq(f4 x) { const f4 y = rs1(x); return y * (1.5f - .5f * x * y * y); }
 INL bool any(i4 m) { typedef long long l2 __attribute__((vector_size(16))); const l2 v = (l2)m; return (v[0] | v[1]) != 0; }
 INL f4 rev(f4 v) { return __builtin_shuffle(v, (i4){3, 2, 1, 0}); }
 INL f4 pick(i4 m, f4 a, f4 b) { return (f4)((m & (i4)a) | (~m & (i4)b)); }

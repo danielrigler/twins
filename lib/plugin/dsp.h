@@ -451,11 +451,6 @@ template <int SZ> struct Line {
         const float* p = b + ((t - i - 2) & (SZ - 1));
         return cubic(d - i, p[3], p[2], p[1], p[0]);
     }
-    inline f4 pick(uint32_t t, f4 d) const {
-        const i4 i = __builtin_convertvector(d, i4), a = ((int)t + (i4){0, 1, 2, 3} - i - 1) & (SZ - 1);
-        const f4 u = two(ld2(b + a[0]), ld2(b + a[1])), v = two(ld2(b + a[2]), ld2(b + a[3])), p = odd(u, v);
-        return p + (d - __builtin_convertvector(i, f4)) * (even(u, v) - p);
-    }
     template <bool C> void sweep(uint32_t t, const Ramp& r, float* o, int n) const {
         const float a = r.a, d = r.d(n);
         const f4 v = d * (f4){0, 1, 2, 3};

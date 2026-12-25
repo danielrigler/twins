@@ -6,7 +6,7 @@ Engine_twins : CroneEngine {
 		vk = #[run, buf, norm, live, live_direct, mono, seek, seekn, keyn, speed, jitter, size, density, pitch_offset, pan, spread, volume, granular_gain, probability, subharmonics_1, subharmonics_2, subharmonics_3, overtones_1, overtones_2, smoothbass, pitch_mode, direction_mod, size_variation, amp_randomize, density_mod_amt, ratcheting_prob, env_select, pitch_random_prob, pitch_random_scale_type, pitch_lag, key_hold, key_gate, key_a, key_d, vel_amp, eq_low_gain, eq_mid_gain, eq_high_gain, eq_tilt, cutoff, hpf, lpf_gain, slices, glide];
 		gk = #[report_rate, grain_budget, binaural, live_buffer_mix, master, limiter, width, monobass_mix, haas, rspeed,
 			bitcrush_mix, bitcrush_rate, bitcrush_bits, bitcrush_mod,
-			resonator_mix, resonator_decay, resonator_tone, resonator_f1, resonator_f2, resonator_f3, resonator_f4, resonator_f5,
+			resonator_mix, resonator_type, resonator_decay, resonator_tone, resonator_f1, resonator_f2, resonator_f3, resonator_f4, resonator_f5,
 			wavefold_mix, wavefold_drive, wavefold_sym,
 			ringmod_mix, ringmod_rate, ringmod_sweep,
 			sine_drive_wet,
