@@ -162,7 +162,6 @@ function P.load(name)
       T.arp.restore(d.arp)
       set_all(values)
     end)
-    T.tape.keep_limits()
     T.loading = false
     if not ok then print("twins: preset error: " .. tostring(err)) end
     T.lfo.recall(d.lfo_phases)

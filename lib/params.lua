@@ -796,7 +796,8 @@ function P.add()
   T.sticky = {}
   for _, p in ipairs(params.params) do
     local id = p.id
-    if id and (id == "steps" or id:find("^roll_") or id:find("^[12]?lock_")) then T.sys[id], T.sticky[#T.sticky + 1] = true, id end
+    if id and (id == "steps" or id:find("^roll_")) then T.sys[id], T.sticky[#T.sticky + 1] = true, id
+    elseif id and id:find("^[12]?lock_") then T.sys[id] = true end
   end
   params:bang()
   for id, v in pairs({rv_predelay = 20, rv_lffc = 50, rv_lowtime = 0.1, rv_midtime = 11, rv_hfdamp = 4500}) do set(id, v) end

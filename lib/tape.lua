@@ -121,31 +121,20 @@ function M.clean()
 end
 
 local KEEP, PATH, saved = {"auto_update", "lfo_manual", "grain_limit", "limiter", "rev_kind", "binaural"}, _path.data .. "twins/settings", nil
-local LIMITS, own, seen = {}, {}, {}
 
 function M.load_settings()
   local ok, t = pcall(loadfile(PATH, "t", {}) or error)
   t = ok and type(t) == "table" and t or {}
   if not t.rev_kind and t.rev_type then t.rev_kind = ({2, 1, 3})[t.rev_type] end
   for _, id in ipairs(T.sticky) do KEEP[#KEEP + 1] = id end
-  for _, p in ipairs(params.params) do if p.id and p.id:find("^[12]m[ia][nx]_") then LIMITS[#LIMITS + 1] = p.id end end
-  for _, list in ipairs({KEEP, LIMITS}) do for _, id in ipairs(list) do if t[id] then set(id, t[id]) end end end
-  for _, id in ipairs(LIMITS) do own[id], seen[id] = t[id] or get(id), get(id) end
+  for _, id in ipairs(KEEP) do if t[id] then set(id, t[id]) end end
   saved = t
 end
 
-function M.keep_limits() for _, id in ipairs(LIMITS) do seen[id] = get(id) end end
-
 function M.save_settings()
-  if not saved or T.loading then return end
+  if not saved then return end
   local t, diff = {}, false
-  for _, id in ipairs(KEEP) do t[id] = get(id) end
-  for _, id in ipairs(LIMITS) do
-    local v = get(id)
-    if v ~= seen[id] then own[id], seen[id] = v, v end
-    t[id] = own[id]
-  end
-  for id, v in pairs(t) do diff = diff or v ~= saved[id] end
+  for _, id in ipairs(KEEP) do t[id] = get(id) diff = diff or t[id] ~= saved[id] end
   if not diff then return end
   util.make_dir(_path.data .. "twins")
   local f = io.open(PATH, "w")

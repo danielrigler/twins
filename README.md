@@ -160,7 +160,7 @@ There are 16 LFOs. Hold `K2` (voice 1) or `K3` (voice 2) and turn `E2` to create
 | `effect mix` | Which effects are on and how much, at most four at once |
 
 All parts roll by default. Set a part to `hold` to keep it, or lock a single effect. 
-Everything in this menu and all locks are remembered: they stay the way you set them after a restart, and neither presets nor undo change them. The ranges under `LIMITS` are remembered too, but a preset brings its own, because its LFOs depend on them.
+Everything in this menu is remembered: it stays the way you set it after a restart. Locks go back to their defaults when you restart. Neither presets nor undo change this menu or the locks.
 
 - **One effect:** every effect group ends with `RaNd0m1ze!` and `Lock Parameters`. `RaNd0m1ze!` gives that effect new settings and leaves its `Mix` alone. Tape, stereo, chorus, octaver, multiband and maximizer have no single `Mix`, so they get new amounts too. The line says `(locked)` while the effect is locked, then the trigger does nothing. `Roll Amount` and `Roll Time` apply here too.
 - **Locks:** `K2+K3` locks the selected parameter. `PARAMS > LOCKING` has them per voice. `Lock Parameters` keeps randomize and `Evolve!` away from an effect, and its icon blinks while it is locked. The one under `FILTER` switches the `LPF` and `HPF` locks of both voices. Nothing is locked by default.
