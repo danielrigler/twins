@@ -13,7 +13,7 @@ Dual granular sample player for [monome norns](https://monome.org/docs/norns/). 
 - more than 20 effects, including five reverbs
 - bounce to a voice or in place, preset browser
 
-**Contents:** [install](#install) · [quick start](#quick-start) · [controls](#controls) · [screen](#screen) · [main parameters](#main-parameters) · [samples and live input](#samples-and-live-input) · [granular](#granular) · [LFOs](#lfos) · [randomize and evolve](#randomize-and-evolve) · [morphing](#morphing) · [playing modes](#playing-modes) · [clock sync](#clock-sync) · [arp](#arp) · [MIDI](#midi) · [bounce](#bounce) · [effects](#effects) · [presets](#presets) · [other](#other) · [structure](#structure)
+**Contents:** [install](#install) · [quick start](#quick-start) · [controls](#controls) · [screen](#screen) · [main parameters](#main-parameters) · [samples and live input](#samples-and-live-input) · [granular](#granular) · [LFOs](#lfos) · [randomize and evolve](#randomize-and-evolve) · [morphing](#morphing) · [playing modes](#playing-modes) · [clock sync](#clock-sync) · [arp](#arp) · [MIDI](#midi) · [bounce](#bounce) · [effects](#effects) · [presets](#presets) · [other](#other)
 
 ## install
 
@@ -318,19 +318,6 @@ Presets are in `dust/data/twins/`.
 | `Grain Limit` | Fewer grains at once saves CPU |
 
 Below these are volume, pan, speed, density, pitch, jitter, size, spread and seek for both voices, handy for MIDI mapping.
-
-## structure
-
-- `twins.lua`: startup, engine messages, volume
-- `lib/params.lua`: all parameters
-- `lib/control.lua`: keys, encoders, randomize
-- `lib/ui.lua`: screen, redraws only what changed at 60 Hz
-- `lib/lfo.lua`, `morph.lua`, `arp.lua`, `clocksync.lua`, `midi.lua`, `rand.lua`: modulation, MIDI, randomize and evolve
-- `lib/fx.lua`, `dry.lua`: effect icons, menu order, dry modes
-- `lib/tape.lua`, `presets.lua`, `undo.lua`: files, bounce, presets, undo
-- `lib/installer.lua`: plugin install and updates
-- `lib/engine_twins.sc`: loads samples and passes values to the plugin
-- `lib/plugin/`: the DSP, two UGens in C++ (`voice.h` for grains, filters and live input, `effects.h` for the effects, `transform.h` for Wavesets and Spectral, `bass.h` for Sub Bass, `remap.h` for Remap, `tuned.h` for the octaver and strings, `dirt.h` for Drive and Fuzz, `spiral.h` for Spiral). The key lists in `engine_twins.sc` are the source of `keys.h`, so run `./build.sh` after changing them or any C++ file. It needs the SuperCollider plugin headers and the `aarch64` and `armhf` cross compilers.
 
 ## credits
 
