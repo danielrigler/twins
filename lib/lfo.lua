@@ -20,7 +20,7 @@ local SPEC = {
   spread  = {lo = 0, hi = 100, user = true, depth = {10, 30}, freq = {0.1, 0.75}, chance = 0.7},
   size    = {lo = 20, hi = 999, user = true, depth = {5, 40}, freq = {0.1, 0.75}, chance = 0.7, kind = SIZE, ratio = 0.01, rand = {20, 599}},
   density = {lo = 0.1, hi = 50, user = true, depth = {5, 75}, freq = {0.1, 0.75}, chance = 0.7, kind = DENSITY, ratio = 0.01, rand = {1, 30}},
-  volume  = {lo = -70, hi = 10, depth = {2, 3}, freq = {0.1, 0.4}, chance = 1, kind = VOLUME, band = 0.004, sine = true, fixed = true},
+  volume  = {lo = -70, hi = 6, depth = {2, 3}, freq = {0.1, 0.4}, chance = 1, kind = VOLUME, band = 0.004, sine = true, fixed = true},
   pitch   = {lo = -48, hi = 48, user = true, depth = {5, 30}, freq = {0.1, 0.7}, chance = 0, kind = PITCH, band = 0},
   cutoff  = {lo = 20, hi = 19999, depth = {5, 30}, freq = {0.1, 0.7}, chance = 0.15, kind = FILTER, ratio = 0.005, log = true},
   hpf     = {lo = 21, hi = 20000, depth = {5, 25}, freq = {0.1, 0.7}, chance = 0.15, kind = FILTER, ratio = 0.005, log = true},

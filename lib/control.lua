@@ -6,7 +6,8 @@ local C = {}
 local MODES = {"spread", "pitch", "density", "size", "jitter", "lpf", "eq", "pan", "speed", "seek"}
 local STEP = {speed = 1, seek = 1, pan = 5, cutoff = 1, hpf = 1, jitter = 2, size = 2, density = 2, pitch = 1, spread = 2, eq_tilt = 2}
 local SIZE, DENS, PITCH = {20, 4999}, {0.1, 50}, {-48, 48}
-local VOL = {"1volume", "2volume"}
+local VOL, LOW, HIGH = {"1volume", "2volume"}, lfo.range("1volume")
+local HALF = (HIGH - LOW) * 0.5
 local down, gesture, glide = {false, false, false}, nil, {metro.init(), metro.init()}
 local base = {{}, {}}
 
@@ -186,7 +187,7 @@ end
 
 local function level(v)
   local i = lfo.find(VOL[v])
-  return i and (get(K.offset[i]) + 1) * 40 - 70 or get(VOL[v]), i
+  return i and (get(K.offset[i]) + 1) * HALF + LOW or get(VOL[v]), i
 end
 local function nudge(v, d)
   local i = lfo.find(VOL[v])
@@ -206,9 +207,9 @@ local function master(d, cross)
   local diff = T.vol_diff or 0
   local lead = diff < 0 and 2 or 1
   nudge(lead, d)
-  local db = clamp(level(lead) - abs(diff), -70, 10)
+  local db = clamp(level(lead) - abs(diff), LOW, HIGH)
   local f = lfo.find(VOL[3 - lead])
-  if f then set(K.offset[f], clamp((db + 70) / 40 - 1, -0.99, 0.99)) else set(VOL[3 - lead], db) end
+  if f then set(K.offset[f], clamp((db - LOW) / HALF - 1, -0.99, 0.99)) else set(VOL[3 - lead], db) end
 end
 
 local function slot(v, k, create, src)
@@ -334,21 +335,27 @@ local function random_pitch(v)
   end
   if #pool == 0 then pool = wide end
   if #pool == 0 then return end
-  local p = S.quantize(from + pool[random(#pool)], scale())
+  local p = from + pool[random(#pool)]
+  if T.amt < 1 then p = cur + (p - cur) * T.amt end
+  p = S.quantize(p, scale())
   local a, b = voices(v)
   for t = a, b do set(t .. "pitch", p) end
 end
 
+local AREA = {speed = "motion", seek = "motion", jitter = "texture", size = "texture", density = "texture", spread = "texture"}
+local function lucky() return T.amt >= 1 or random() < T.amt end
+
 local function randomize(v)
   local m, both, goal = glide[v], sym(), {}
   U.stop(m)
-  if not U.locked(v, "pitch") then random_pitch(v) end
+  if U.rolls("tune") and not U.locked(v, "pitch") then random_pitch(v) end
   for _, k in ipairs({"speed", "jitter", "size", "density", "spread", "seek"}) do
     local lo, hi = get(v .. "min_" .. k), get(v .. "max_" .. k)
-    if not U.locked(v, k) and (k == "seek" or not lfo.find(v .. k)) then
-      if k == "density" and sync.synced() then sync.randomize(v, both)
+    if U.rolls(AREA[k]) and not U.locked(v, k) and (k == "seek" or not lfo.find(v .. k)) then
+      if k == "density" and sync.synced() then if lucky() then sync.randomize(v, both) end
       elseif lo < hi or k == "seek" then
         local x = k == "jitter" and random() < 0.75 and rnd(0, min(500, hi)) or rnd(lo, hi)
+        if T.amt < 1 then x = get(v .. k) + (x - get(v .. k)) * T.amt end
         local a, b = voices(v)
         for t = a, b do
           if k == "seek" then T.pos[t] = x * 0.01 set(t .. k, x) else goal[t .. k] = x end
@@ -356,7 +363,7 @@ local function randomize(v)
       end
     end
   end
-  if sync.synced() then sync.randomize_lfo(v, both) end
+  if sync.synced() and U.rolls("lfo") and lucky() then sync.randomize_lfo(v, both) end
   if next(goal) then
     m.time, m.count = 1 / 30, -1
     m.event = function(n)
@@ -378,14 +385,17 @@ end
 
 local function shuffle(v)
   T.undo.checkpoint()
-  lfo.clear(v, nil, lfo.KEEP)
-  lfo.randomize(v)
+  if U.rolls("lfo") and lucky() then
+    lfo.clear(v, nil, lfo.KEEP)
+    lfo.randomize(v)
+  end
   randomize(v)
   T.rand.all(v)
   T.rand.recenter()
   T.autopan()
   T.flash[v] = 1
 end
+C.shuffle = shuffle
 
 local RANGE = {speed = {-1.791, 1.791}, jitter = {99.95, 1899.05}, size = {172.45, 576.55}, density = {2.545, 46.555}}
 local job = metro.init()

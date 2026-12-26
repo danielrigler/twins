@@ -43,6 +43,8 @@ function U.locked(track, name)
   return o ~= nil and o:get() == 2
 end
 
+function U.rolls(area) return U.get("roll_" .. area) == 1 end
+
 local SKIP = {[0] = true, [4] = true, [6] = true, [7] = true, [8] = true}
 function U.capturable(p) return not SKIP[p.t] and (not p.behavior or p.behavior == "toggle") end
 
@@ -85,6 +87,23 @@ function U.watch(slow_free)
 end
 
 function U.menu_rebuild() if _menu and type(_menu.rebuild_params) == "function" then _menu.rebuild_params() end end
+function U.menu_keep(f)
+  local m, P = _menu and _menu.m and _menu.m.PARAMS, params
+  local g = m and m.group and type(m.groupid) == "number" and m.groupid
+  local function rows()
+    local t = {}
+    for i = g + 1, g + P:get(g) do if P:visible(i) then t[#t + 1] = P.params[i] end end
+    return t
+  end
+  local cur = g and rows()[m.pos + 1]
+  f()
+  if cur then
+    local t = rows()
+    m.pos = math.max(math.min(m.pos, #t - 1), 0)
+    for k = 1, #t do if t[k] == cur then m.pos = k - 1 end end
+  end
+  U.menu_rebuild()
+end
 function U.menu_close() if _menu and type(_menu.set_mode) == "function" then _menu.set_mode(false) end end
 function U.menu_up() return _menu ~= nil and _menu.mode == true end
 

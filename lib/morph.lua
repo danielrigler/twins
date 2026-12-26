@@ -19,7 +19,7 @@ shimmer_mod1 bitcrush_mod clock_lfo_div clock_lfo_div2 clock_sync_delay_div cloc
 resonator_root resonator_tone wavefold_mix wavefold_drive wavefold_sym ringmod_mix ringmod_rate ringmod_sweep delay_duck
 analogdrive_mix analogdrive_drive analogdrive_tone analogdrive_mode analogdrive_mod stchorus_mix spiral_mix spiral_div spiral_feedback
 spiral_rise spiral_glide spiral_span spiral_tone spiral_spin genloss_mix fuzz_mix fuzz_octave fuzz_gain fuzz_tone fuzz_bias fuzz_up sub_mix super_mix sub_detune
-reel_mix ott_mix vibe_mix vibe_drift halo_mix halo_time halo_fb halo_depth halo_rate halo_sat halo_tone halo_lowcut clock_sync_halo_div
+reel_mix ott_mix bass_mix bass_range bass_punch bass_growl bass_length bass_glide max_high max_low vibe_mix vibe_drift halo_mix halo_time halo_fb halo_depth halo_rate halo_sat halo_tone halo_lowcut clock_sync_halo_div
 prism_mix prism_tone prism_color prism_crisp prism_motion prism_ring
 ws_mix ws_size ws_repeat ws_shuffle ws_flip ws_pitch ws_skip ws_melt ws_grit spec_mix spec_blur spec_thin spec_scatter
 remap_mix remap_stretch remap_center]]

@@ -6,7 +6,7 @@ local F = {duck = 1, due = 0}
 local GLYPH = {}
 for ch, rows in ([[D=110,101,110 B=110,011,001 c=11,10,11 G=110,101,111 E=111,110,111 R=111,110,101 T=111,010,010 S=011,010,110 X=011101,010111,110101
 V=001,111,111 H=101,111,101 Z=01111,01010,11010 F=111,110,100 P=111,111,100 O=111,101,111 W=101,111,111 M=101,010,101 K=010,101,010 A=001,011,111
-C=111,100,111 N=111,101,101 U=101,101,111 I=1,1,1 Q=1110,1010,1011 Y=010,011,111 J=111,010,111 ^=010,101,000 v=000,101,010 *=010,101,010]]):gmatch("(%S)=(%S+)") do
+_=000,111,111 C=111,100,111 N=111,101,101 U=101,101,111 I=1,1,1 Q=1110,1010,1011 Y=010,011,111 J=111,010,111 ^=010,101,000 v=000,101,010 *=010,101,010 +=010,111,010 #=1010,0101,1010]]):gmatch("(%S)=(%S+)") do
   local g, r = {}, 0
   for row in rows:gmatch("%d+") do
     for c = 1, #row do if row:sub(c, c) == "1" then g[#g + 1], g[#g + 2] = c, r end end
@@ -50,9 +50,9 @@ end
 local function glitch() local v = get("glitch_ratio") return v > 0 and get("glitch_mix") > 0 and v end
 local delay, halo, shimmer, prism, drive, fuzz, crush = level("delay_mix"), level("halo_mix"), level("shimmer_mix1"), level("prism_mix"), level("analogdrive_mix"), level("fuzz_mix"), level("bitcrush_mix")
 local reso, fold, ring, spiral, ott = level("resonator_mix"), level("wavefold_mix"), level("ringmod_mix"), level("spiral_mix"), level("ott_mix")
-local ws, remap = level("ws_mix"), level("remap_mix")
+local ws, remap, bass = level("ws_mix"), level("remap_mix"), level("bass_mix")
 local function spec() local v = get("spec_mix") return v > 0 and (get("spec_freeze") == 1 and 100 or v) end
-local octaver, chorus = largest("sub_mix super_mix"), largest("dimension_mix stchorus_mix vibe_mix")
+local octaver, chorus, maxi = largest("sub_mix super_mix"), largest("dimension_mix stchorus_mix vibe_mix"), largest("max_high max_low")
 local driven = wobbly(drive, "analogdrive_mod", 1)
 
 local bands = {}
@@ -76,7 +76,9 @@ F.groups = {
   {id = "tw_ringmod", on = ring, clear = {ringmod_mix = 0}},
   {id = "tw_spiral", on = spiral, clear = {spiral_mix = 0}},
   {id = "tw_sub", on = octaver, clear = {sub_mix = 0, super_mix = 0}},
+  {id = "tw_bass", on = bass, clear = {bass_mix = 0}},
   {id = "tw_ott", on = ott, clear = {ott_mix = 0}},
+  {id = "tw_max", on = maxi, clear = {max_high = 0, max_low = 0}},
   {id = "tw_ws", on = ws, clear = {ws_mix = 0}},
   {id = "tw_spec", on = spec, clear = {spec_mix = 0, spec_freeze = 0}},
   {id = "tw_remap", on = remap, clear = {remap_mix = 0}},
@@ -85,12 +87,12 @@ F.groups = {
 local ICONS = {
   {"K", function() return T.clocksync.synced() and 100 end, beat = true},
   {"A", function() return T.arp.running() and 100 end, ramp = true},
-  {"F", filter}, {"E", eq}, {"B", wobbly(crush, "bitcrush_mod", 2)}, {"O", reso}, {"W", fold}, {"M", ring},
-  {"V", function(now) local a, b = driven(now), fuzz() return (a or b) and max(a or 0, b or 0) end},
-  {"U", octaver, glyph = function() return get("sub_mix") <= 0 and "^" or get("super_mix") <= 0 and "v" or "*" end},
-  {"c", ott}, {"S", spiral}, {"G", glitch, lock = "lock_glitch"}, {"Q", ws}, {"Y", spec}, {"J", remap}, {"T", tape, lock = "lock_tape"}, {"P", prism},
+  {"F", filter, lock = "lock_filter"}, {"E", eq, lock = "lock_eq"}, {"B", wobbly(crush, "bitcrush_mod", 2), lock = "lock_bitcrush"}, {"O", reso, lock = "lock_reso"}, {"W", fold, lock = "lock_wavefold"}, {"M", ring, lock = "lock_ringmod"},
+  {"V", driven, lock = "lock_drive"}, {"#", fuzz, lock = "lock_fuzz"},
+  {"U", octaver, glyph = function() return get("sub_mix") <= 0 and "^" or get("super_mix") <= 0 and "v" or "*" end, lock = "lock_sub"},
+  {"c", ott, lock = "lock_ott"}, {"S", spiral, lock = "lock_spiral"}, {"G", glitch, lock = "lock_glitch"}, {"Q", ws, lock = "lock_ws"}, {"Y", spec, lock = "lock_spec"}, {"J", remap, lock = "lock_remap"}, {"T", tape, lock = "lock_tape"}, {"P", prism, lock = "lock_prism"},
   {"X", wobbly(shimmer, "shimmer_mod1", 3), lock = "lock_shimmer"}, {"H", halo, lock = "lock_halo"}, {"D", delay, lock = "lock_delay", duck = true},
-  {"R", reverb, lock = "lock_reverb"}, {"Z", stereo}, {"C", chorus}}
+  {"R", reverb, lock = "lock_reverb"}, {"+", maxi, lock = "lock_max"}, {"_", bass, lock = "lock_bass"}, {"Z", stereo, lock = "lock_stereo"}, {"C", chorus, lock = "lock_chorus"}}
 
 local RAMP, HOT = {0.35, 0.65, 1}, {{2, 0}, {3, 1}, {2, 2}, {1, 1}}
 local runs = {n = 0}
@@ -120,7 +122,7 @@ function F.icons(now)
     local v = ic[2](now)
     if v then
       local l = 1 + min(max(v, 0), 100) * 0.14 // 1
-      if ic.lock and blink and get(ic.lock) == 2 then l = min(15, l + 2) end
+      if ic.lock and blink and get(ic.lock) == 2 then l = l > 13 and l - 2 or l + 2 end
       if ic.duck then l = 1 + (l - 1) * min(max(F.duck, 0), 1) // 1 end
       local g, hot = GLYPH[ic.glyph and ic.glyph() or ic[1]], ic.beat and HOT[clock.get_beats() // 1 % 4 + 1]
       for k = 1, #g, 2 do

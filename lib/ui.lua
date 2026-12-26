@@ -510,7 +510,7 @@ local function draw_meters(all)
     local r, p = meter[v], T.peak[v]
     if all or p ~= r.peak then
       local x, vol = VX[v] + (v == 1 and -off or off), get(VOL[v])
-      local h = clamp(((vol + 70) * 0.8 + 0.5) // 1, 0, 64)
+      local h = clamp(((vol + 70) * 64 / 76 + 0.5) // 1, 0, 64)
       local top = p > 0 and T.loaded(v) and (clamp((log(p) * 9 - vol + T.master_log + 70) / 70, 0, 1) * h + 0.5) // 1 or 0
       r.peak = p
       if all or top ~= r.top then

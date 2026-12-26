@@ -12,7 +12,7 @@ OLD(memcpy);
 #else
 #define OLD(f) __asm__(".symver " #f "," #f "@GLIBC_2.4")
 #endif
-OLD(exp); OLD(expf); OLD(exp2f); OLD(logf); OLD(powf);
+OLD(exp); OLD(expf); OLD(exp2f); OLD(logf); OLD(log2f); OLD(powf);
 
 typedef float f2 __attribute__((vector_size(8)));
 typedef int32_t i2 __attribute__((vector_size(8)));

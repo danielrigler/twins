@@ -41,7 +41,7 @@ Requires norns or norns shield. If you hear crackles, turn off some effects or l
 
 | | |
 | --- | --- |
-| `E1` | Master volume |
+| `E1` | Master volume, up to +6 dB, starts at -20 dB |
 | `E2` / `E3` | Selected parameter, voice 1 / 2 |
 | `K2` / `K3` | Move up / down through the parameters |
 | `K1+E1` | Crossfade between the voices (Morph while morph mode is on) |
@@ -138,12 +138,35 @@ There are 16 LFOs. Hold `K2` (voice 1) or `K3` (voice 2) and turn `E2` to create
 
 ## randomize and evolve
 
-`K1+K2` / `K1+K3` gives one voice new values, new LFOs and new granular settings. It also changes the EQ of that voice and the character of wobble, delay, shimmer and halo, but not their mix. The scale can change too, `Lock Parameters` under `PITCH` keeps it.
+`K1+K2` / `K1+K3` gives one voice new values, new LFOs and new granular settings. It also changes the EQ of that voice and the character of some effects. You choose what takes part:
 
-- **Transition Time** under `OTHER` sets how long the change takes: under a second, about 10 s or about 27 s.
-- **Locks:** `K2+K3` locks the selected parameter. `PARAMS > LOCKING` has them per voice, and most effect groups have `Lock Parameters`. The filters and the reverb are locked by default. `Lock All Effects` is under `OTHER`.
-- **ACTIONS:** `More+` and `Less-` raise or lower speed, jitter, size and density together. `UNDO` and `REDO` go back 8 steps and cover randomizing, LFO changes from the menu or `K2+K3`, arp patterns, `More+`, `Less-` and `Clear All`.
-- **EVOLVE:** `Evolve!` lets settings drift slowly around where they are. `Evolution Range` is how far, `Evolution Rate` how fast, and each group can be left out. Only effects that are on take part.
+`PARAMS > RANDOMIZE`
+
+| | |
+| --- | --- |
+| `RaNd0m1ze! 1` / `2` | Same as `K1+K2` / `K1+K3` |
+| `UNDO` / `REDO` | Up to 8 steps |
+| `Roll Amount` | How far each roll moves from the current state |
+| `Roll Time` | How long the change takes: under a second, about 10 s or about 27 s |
+| `tune` | Pitch, scale (`Pitch Quantize`) and pitch variation |
+| `motion` | Speed and seek |
+| `texture` | Jitter, size, density, spread |
+| `granular` | The settings under `GRANULAR` |
+| `LFOs` | New LFOs |
+| `EQ` | Bass, mid and treble |
+| `filter` | LPF, HPF and Q of the voice, half of the time wide open |
+| `effects` | The character of wobble, delay, shimmer, halo and reverb, not their mix |
+| `more effects` | The same for all other effects and the rest of the tape settings |
+| `effect mix` | Which effects are on and how much, at most four at once |
+
+All parts roll by default. Set a part to `hold` to keep it, or lock a single effect. 
+Everything in this menu and all locks are remembered: they stay the way you set them after a restart, and neither presets nor undo change them. The ranges under `LIMITS` are remembered too, but a preset brings its own, because its LFOs depend on them.
+
+- **One effect:** every effect group ends with `RaNd0m1ze!` and `Lock Parameters`. `RaNd0m1ze!` gives that effect new settings and leaves its `Mix` alone. Tape, stereo, chorus, octaver, multiband and maximizer have no single `Mix`, so they get new amounts too. The line says `(locked)` while the effect is locked, then the trigger does nothing. `Roll Amount` and `Roll Time` apply here too.
+- **Locks:** `K2+K3` locks the selected parameter. `PARAMS > LOCKING` has them per voice. `Lock Parameters` keeps randomize and `Evolve!` away from an effect, and its icon blinks while it is locked. The one under `FILTER` switches the `LPF` and `HPF` locks of both voices. Nothing is locked by default.
+- **ACTIONS:** `More+` and `Less-` raise or lower speed, jitter, size and density together.
+- **Undo** covers randomizing, LFO changes from the menu or `K2+K3`, arp patterns, `More+`, `Less-` and `Clear All`.
+- **EVOLVE:** `Evolve!` lets settings drift slowly around where they are. `Evolution Range` is how far, `Evolution Rate` how fast, and each group can be left out. Only effects that are on and not locked take part.
 
 ## morphing
 
@@ -204,7 +227,7 @@ Middle C (60) plays the pitch you have set. All parameters can also be mapped to
 
 Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects are off at `Mix` 0 and then use no CPU.
 
-**Order:** voices (with EQ and filters) > bitcrush > resonate > wavefold > ringmod > shaper drive > drive > fuzz > glitch > wavesets > tape > octaver > spectral > remap > shimmer > prism > chorus > multiband > haas > spiral > halo > delay > reverb > rotation > width > mono bass > limiter.
+**Order:** voices (with EQ and filters) > bitcrush > resonate > wavefold > ringmod > shaper drive > drive > fuzz > glitch > wavesets > tape > octaver > spectral > remap > shimmer > prism > chorus > multiband > haas > spiral > halo > delay > reverb > maximizer > rotation > width > mono bass > sub bass > limiter.
 
 `FILTER > Position` and `EQ > Tilt Position` can move the filters and the tilt EQ after multiband. That is still before spiral, halo, delay and reverb, so tails ring out when you close the filter. Each voice keeps its own settings either way.
 
@@ -235,7 +258,9 @@ Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects
 - **BITCRUSH:** lowers sample `Rate` and `Bits`. `Mix Mod` lets the amount wander.
 - **WAVEFOLD:** folds the wave back on itself. `Drive` adds folds, `Symmetry` makes them lopsided.
 - **RINGMOD:** metallic to tremolo depending on `Freq`, `Sweep` keeps it moving.
+- **SUB BASS:** adds a deep, clean sub to almost any sound. It listens for the lowest clear note, plays it one or more octaves lower as a pure tone and follows the loudness of your sound. Bass that is already there is reinforced, not cancelled. `Note` can also hold one fixed note, which suits drums and noise. `Range` is the octave the sub plays in, `Punch` drops the pitch on every attack like a kick drum, `Growl` adds overtones so you also hear it on small speakers, `Length` is how long it rings, `Glide` how smoothly it moves between notes. It listens before delay and reverb, so the bass stays tight.
 - **MULTIBAND:** `Comp` is a three-band compressor that brings up quiet detail.
+- **MAXIMIZER:** clarity and punch in the style of the BBE Sonic Maximizer. It delays the lows by about 2 ms and the mids by 0.5 ms, so attacks come through first. `Process` lifts the highs by up to 12 dB, a bit less when the sound is already bright, `Lo Contour` lifts the bass by up to 10 dB. It adds level, so turn down if it gets too loud.
 
 ### tape
 
@@ -243,7 +268,7 @@ Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects
 - `Saturation` and `Shaper Drive`: two simple, soft ways to add warmth.
 - `Wobble`: wow and flutter. `Wow Depth`, `Wow Speed`, `Flutter Depth`, `Flutter Speed` and `Flutter Var` appear once it is on.
 - `More Tape`: a worn cassette with hiss, dull highs and an unsteady motor.
-- `Chew`: crumpled tape. `Chew Freq.` is how often it catches, `Chew Var.` how irregular that is.
+- `Chew`: crumpled tape. `Chew Freq.` is how often it catches, `Chew Var.` how irregular that is. Both appear once it is on.
 - `Loss / Degrade`: the dull, uneven sound of old, badly stored tape.
 - `Position`: before the reverb, or after it to color the tails too.
 
@@ -265,7 +290,7 @@ Active effects move to the top of `PARAMS`, followed by `Clear All`. All effects
 
 ## presets
 
-`Save Preset` in `PARAMS` stores everything under a random name: samples, settings, LFOs, morph targets, arp and tempo. Recordings from a live buffer are only included if you saved and loaded them as a file.
+`Save Preset` in `PARAMS` stores everything under a random name: samples, settings, LFOs, morph targets, arp and tempo. The `RANDOMIZE` menu and the locks are not part of it. Recordings from a live buffer are only included if you saved and loaded them as a file.
 
 `Preset Browser`
 
@@ -289,7 +314,7 @@ Presets are in `dust/data/twins/`.
 | `Dry Mode` | Bypasses everything (grains, LFOs, effects, arp, sync) and brings it back when you turn it off |
 | `Unload All Audio` | Empties both voices and the live buffers |
 | `Normalize Load` | Evens out the level of loaded files |
-| `Output Limiter` | Catches peaks at the very end |
+| `Output Limiter` | Catches peaks at the very end, so loud sounds don't clip. ON by default, your choice is remembered and presets don't change it. Adds 4 ms of delay |
 | `Grain Limit` | Fewer grains at once saves CPU |
 
 Below these are volume, pan, speed, density, pitch, jitter, size, spread and seek for both voices, handy for MIDI mapping.
@@ -305,7 +330,7 @@ Below these are volume, pan, speed, density, pitch, jitter, size, spread and see
 - `lib/tape.lua`, `presets.lua`, `undo.lua`: files, bounce, presets, undo
 - `lib/installer.lua`: plugin install and updates
 - `lib/engine_twins.sc`: loads samples and passes values to the plugin
-- `lib/plugin/`: the DSP, two UGens in C++ (`voice.h` for grains, filters and live input, `effects.h` for the effects, `transform.h` for Wavesets and Spectral, `remap.h` for Remap, `tuned.h` for the octaver and strings, `dirt.h` for Drive and Fuzz, `spiral.h` for Spiral). The key lists in `engine_twins.sc` are the source of `keys.h`, so run `./build.sh` after changing them or any C++ file. It needs the SuperCollider plugin headers and the `aarch64` and `armhf` cross compilers.
+- `lib/plugin/`: the DSP, two UGens in C++ (`voice.h` for grains, filters and live input, `effects.h` for the effects, `transform.h` for Wavesets and Spectral, `bass.h` for Sub Bass, `remap.h` for Remap, `tuned.h` for the octaver and strings, `dirt.h` for Drive and Fuzz, `spiral.h` for Spiral). The key lists in `engine_twins.sc` are the source of `keys.h`, so run `./build.sh` after changing them or any C++ file. It needs the SuperCollider plugin headers and the `aarch64` and `armhf` cross compilers.
 
 ## credits
 

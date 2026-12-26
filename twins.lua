@@ -6,7 +6,7 @@
 --            by: @dddstudio                       
 -- 
 --                          
---                           v0.98
+--                           v1.14
 -- E1: Master Volume
 -- K1+E2/E3: Volume
 -- K1+E1: Crossfade/Morph
@@ -47,7 +47,7 @@
 --
 --                    Daniel Rigler
 engine.name = nil
-twins = {loading = false, mode = "seek", filter = "lpf", steps = 20, master_log = 0, vol_dirty = true,
+twins = {loading = false, mode = "seek", filter = "lpf", steps = 20, amt = 1, master_log = 0, vol_dirty = true,
   pos = {0, 0}, peak = {0, 0}, dur = {1, 1}, wave = {}, flash = {0, 0}, held = {false, false},
   audio = {false, false}, live = {false, false}, direct = {false, false}}
 local T = twins
@@ -58,7 +58,7 @@ local U, lfo, ui, control, presets, installer = T.utils, T.lfo, T.ui, T.control,
 local get, set, log, sqrt, abs, max = U.get, U.set, math.log, math.sqrt, math.abs, math.max
 local SPEED, SEEK, VOL = {"1speed", "2speed"}, {"1seek", "2seek"}, {"1volume", "2volume"}
 local count, pushed, sent, gain, master = {}, {-1, -1}, {-1, -1}, {0, 0}, -1
-local frame, rate, menu, voices, timers, restore = 0, 0, nil, nil, {}, {}
+local frame, ticks, rate, menu, voices, timers, restore = 0, 0, 0, nil, nil, {}, {}
 
 function T.loaded(v) return T.audio[v] or T.live[v] or T.direct[v] end
 function T.speed(v) return get(SPEED[v]) * (T.dry.direct and 1 or T.clocksync.speed_scale()) end
@@ -100,6 +100,8 @@ end
 
 local function tick()
   local now, up = util.time(), U.menu_up()
+  ticks = ticks + 1
+  if ticks % 60 == 0 then T.tape.save_settings() end
   local on = (T.loaded(1) and 1 or 0) + (T.loaded(2) and 2 or 0)
   if on ~= voices or T.vol_dirty then voices = on volumes() end
   local want = up and 6 or on > 0 and 60 or 15

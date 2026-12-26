@@ -21,7 +21,7 @@ Engine_twins : CroneEngine {
 			sub_mix, super_mix, sub_detune,
 			shimmer_mix1, shimmer_mod1, shimmer_oct1, pitchv1, lowpass1, hipass1, fbDelay1, fb1,
 			prism_mix, prism_tone, prism_color, prism_crisp, prism_motion, prism_ring,
-			stchorus_mix, vibe_mix, vibe_drift, dimension_mix, ott_mix,
+			stchorus_mix, vibe_mix, vibe_drift, dimension_mix, ott_mix, max_high, max_low, bass_mix, bass_note, bass_range, bass_growl, bass_punch, bass_length, bass_glide,
 			spiral_mix, spiral_bpm, spiral_div, spiral_feedback, spiral_rise, spiral_glide, spiral_span, spiral_tone, spiral_spin,
 			halo_mix, halo_time, halo_fb, halo_depth, halo_rate, halo_sat, halo_tone, halo_lowcut,
 			delay_mix, delay_time, delay_ratio, delay_feedback, delay_highpass, delay_lowpass, wiggle_rate, wiggle_depth, stereo, delay_duck,

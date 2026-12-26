@@ -1,6 +1,6 @@
 local T = twins
 local U = T.utils
-local get, set, clamp, random = U.get, U.set, util.clamp, math.random
+local get, set, clamp, random, min = U.get, U.set, util.clamp, math.random, math.min
 local P = {open = false}
 local DIR = _path.data .. "twins"
 local CHARS, MAX = " abcdefghijklmnopqrstuvwxyz_0123456789", 23
@@ -81,7 +81,7 @@ function P.save(name)
     end
     local values = {["1sample"] = params:get("1sample"), ["2sample"] = params:get("2sample")}
     for _, p in ipairs(params.params) do if stored(p) then values[p.id] = p:get() end end
-    local data = {name = name, timestamp = os.time(), version = 1, params = values, morph = T.morph.export(), morph_amount = get("morph_amount"),
+    local data = {name = name, timestamp = os.time(), version = 2, params = values, morph = T.morph.export(), morph_amount = get("morph_amount"),
       active_mode = T.mode, active_filter_mode = T.filter, clock = {clock_source = params:get("clock_source"), clock_tempo = params:get("clock_tempo")},
       lfo_phases = T.lfo.snapshot(), arp = T.arp.snapshot(), master_vol_diff = T.vol_diff}
     util.make_dir(DIR)
@@ -103,26 +103,43 @@ end
 local function restore_level() if level then params:set("output_level", level) level = nil end end
 
 local function set_all(values)
-  local step = {{}, {}, {}, {}}
+  local step = {{}, {}, {}}
   local all = {}
   for id, v in pairs(defaults) do if id ~= "rev_kind" then all[id] = v end end
   for id, v in pairs(values) do all[id] = v end
+  if values.tape_mix == 2 and not values.tp_in then all.tp_in, all.tp_out = 8, -4 end
   for id, v in pairs(all) do
     local p = U.obj(id)
     if p and stored(p) and not id:match("^%dvolume$") and not id:match("^%dgranular_gain$") then
-      local s = step[id:match("^%d?lock_") and 1 or id:match("volume$") and 2 or id:match("^%d+lfo$") and 4 or 3]
+      local s = step[id:match("volume$") and 1 or id:match("^%d+lfo$") and 3 or 2]
       s[#s + 1] = {p, v}
     end
   end
   for i, s in ipairs(step) do
     for _, e in ipairs(s) do e[1]:set(e[2]) end
-    if #s > 0 and i ~= 3 then clock.sleep(0.02) end
+    if #s > 0 and i ~= 2 then clock.sleep(0.02) end
+  end
+end
+
+local function rescale(t, target, offset, depth)
+  local id = T.lfo.targets[t[target] or 1]
+  if id == "1volume" or id == "2volume" then
+    t[offset], t[depth] = min(((t[offset] or 0) + 1) * 40 / 38 - 1, 1), min((t[depth] or 0) * 40 / 38, 100)
+  end
+end
+
+local function upgrade(d)
+  if (d.version or 1) > 1 then return end
+  for i = 1, 16 do rescale(d.params or {}, i .. "lfo_target", i .. "offset", i .. "lfo_depth") end
+  for _, side in pairs(d.morph or d.scene_data or {}) do
+    for _, s in pairs(side) do for _, e in pairs(type(s) == "table" and s.lfo_data or {}) do rescale(e, "target", "offset", "depth") end end
   end
 end
 
 function P.load(name)
   local d = P.read(name)
   if not d then print("twins: can't load " .. name) return end
+  upgrade(d)
   stop(loading)
   level = level or params:get("output_level")
   params:set("output_level", -math.huge)
@@ -145,6 +162,7 @@ function P.load(name)
       T.arp.restore(d.arp)
       set_all(values)
     end)
+    T.tape.keep_limits()
     T.loading = false
     if not ok then print("twins: preset error: " .. tostring(err)) end
     T.lfo.recall(d.lfo_phases)
