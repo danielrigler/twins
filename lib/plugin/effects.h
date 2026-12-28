@@ -11,7 +11,10 @@ INL float follow(const float* x, float y, float up, float dn, const Clk& k, int 
 template <int S> INL void apn(Line<S>& l, uint32_t t, const float* in, float* out, uint32_t d, float g, int n) {
     const float* r = l.get(t, d);
     float* w = l.at(t);
-    EACH4 { const f4 v = ld(r + j), q = ld(in + j) + g * v; st(w + j, q); st(out + j, v - g * q); }
+    pairs<4>(0, n, FN(int j) {
+        const f4 v = ld(r + j), q = ld(in + j) + g * v;
+        return (f8){q, v - g * q};
+    }, FN(int j, const f8& v) { st(w + j, v.a); st(out + j, v.b); });
     l.seal(t, n);
 }
 
@@ -976,7 +979,10 @@ void Fx::delay(f2* x) {
 template <int S> INL void apl(Line<S>& l, uint32_t t, const float* in, float* out, const Ramp& r, float g, int n) {
     float v[NB], *w = l.at(t);
     l.template sweep<false>(t, r, v, n);
-    EACH4 { const f4 u = ld(v + j), y = ld(in + j) + g * u; st(w + j, y); st(out + j, u - g * y); }
+    pairs<4>(0, n, FN(int j) {
+        const f4 u = ld(v + j), y = ld(in + j) + g * u;
+        return (f8){y, u - g * y};
+    }, FN(int j, const f8& v) { st(w + j, v.a); st(out + j, v.b); });
     l.seal(t, n);
 }
 

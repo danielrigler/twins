@@ -30,10 +30,10 @@ static void render(Grain& g, const float* d, float f0, float* o, int n) {
     const f2 gr = g.gr, gl = g.gl;
     const float rate = g.rate, c4 = g.c4, s4 = g.s4, wi = g.wi;
     const float* tb = TAB ? gWin[g.win] : 0;
-    float* q = o + g.dl;
+    float *q = o + g.dl, *o1 = o + ROW, *q1 = q + ROW;
     f4 C = g.C, S = g.S, p = f0 + rate * (f4){0, 1, 2, 3}, wp = g.wp + wi * (f4){0, 1, 2, 3};
-    EACH4 {
-        f4 w, fr, a, b, u, v;
+    const auto four = [&](int j, f4& u, f4& v) __attribute__((always_inline)) {
+        f4 w, fr, a, b;
         i4 i;
         if (TAB) {
             i = __builtin_convertvector(wp, i4);
@@ -64,8 +64,30 @@ static void render(Grain& g, const float* d, float f0, float* o, int n) {
             }
         } else if (CH == 2) { a = ld(d + 2 * j); b = ld(d + 2 * j + 4); u = even(a, b); v = odd(a, b); }
         else u = v = ld(d + j);
-        if (SIDE != 2) { u *= w; st(q + j, ld(q + j) + u * gl[0]); st(q + ROW + j, ld(q + ROW + j) + u * gl[1]); }
-        if (SIDE != 1) { v *= w; st(o + j, ld(o + j) + v * gr[0]); st(o + ROW + j, ld(o + ROW + j) + v * gr[1]); }
+        u *= w;
+        v *= w;
+    };
+    int j = 0;
+    if (SIDE || g.dl >= 8) for (; j + 8 <= n; j += 8) {
+        f4 u, v, x, y;
+        four(j, u, v);
+        four(j + 4, x, y);
+        if (SIDE == 3) {
+            const f4 a = ld(o + j) + u * gl[0] + v * gr[0], b = ld(o + j + 4) + x * gl[0] + y * gr[0], c = ld(o1 + j) + u * gl[1] + v * gr[1], e = ld(o1 + j + 4) + x * gl[1] + y * gr[1];
+            st(o + j, a); st(o + j + 4, b); st(o1 + j, c); st(o1 + j + 4, e);
+            continue;
+        }
+        f4 a, b, c, e, f, h, i, k;
+        if (SIDE != 2) { a = ld(q + j) + u * gl[0]; b = ld(q + j + 4) + x * gl[0]; c = ld(q1 + j) + u * gl[1]; e = ld(q1 + j + 4) + x * gl[1]; }
+        if (SIDE != 1) { f = ld(o + j) + v * gr[0]; h = ld(o + j + 4) + y * gr[0]; i = ld(o1 + j) + v * gr[1]; k = ld(o1 + j + 4) + y * gr[1]; }
+        if (SIDE != 2) { st(q + j, a); st(q + j + 4, b); st(q1 + j, c); st(q1 + j + 4, e); }
+        if (SIDE != 1) { st(o + j, f); st(o + j + 4, h); st(o1 + j, i); st(o1 + j + 4, k); }
+    }
+    for (; j < n; j += 4) {
+        f4 u, v;
+        four(j, u, v);
+        if (SIDE != 2) { st(q + j, ld(q + j) + u * gl[0]); st(q1 + j, ld(q1 + j) + u * gl[1]); }
+        if (SIDE != 1) { st(o + j, ld(o + j) + v * gr[0]); st(o1 + j, ld(o1 + j) + v * gr[1]); }
     }
     g.C = C;
     g.S = S;
@@ -117,10 +139,10 @@ struct Voice {
             const float *d = span(b, base, (int)hi - base + 2), f0 = (float)(gr.pos - base);
             const bool frac = !(gr.rate == 1.f && f0 == 0.f);
             typedef void (*Fn)(Grain&, const float*, float, float*, int);
-#define R3(c, f, t) {render<c, f, t, 0>, render<c, f, t, 1>, render<c, f, t, 2>}
-            static const Fn fn[2][2][2][3] = {{{R3(1, false, false), R3(1, false, true)}, {R3(1, true, false), R3(1, true, true)}}, {{R3(2, false, false), R3(2, false, true)}, {R3(2, true, false), R3(2, true, true)}}};
+#define R3(c, f, t) {render<c, f, t, 0>, render<c, f, t, 1>, render<c, f, t, 2>, render<c, f, t, 3>}
+            static const Fn fn[2][2][2][4] = {{{R3(1, false, false), R3(1, false, true)}, {R3(1, true, false), R3(1, true, true)}}, {{R3(2, false, false), R3(2, false, true)}, {R3(2, true, false), R3(2, true, true)}}};
 #undef R3
-            fn[ch - 1][frac][gr.win >= 0][gr.side](gr, d, f0, o, m);
+            fn[ch - 1][frac][gr.win >= 0][gr.side || gr.dl ? gr.side : 3](gr, d, f0, o, m);
             gr.pos = wrap(gr.pos + r * m, F);
             gr.rate *= 1.f + gr.bend * m;
             gr.left -= m;
@@ -380,11 +402,12 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
     gain(x, amp.a * runr.a, (amp.b * runr.b - amp.a * runr.a) / n, n);
     if (direct) tanhblk(x, n);
 
+    Chain fc;
     {
         const float l = lg[0].to(V[V_eq_low_gain], .05f, k), m = lg[1].to(V[V_eq_mid_gain], .05f, k), h = lg[2].to(V[V_eq_high_gain], .05f, k);
         if (fabsf(l) + fabsf(m) + fabsf(h) > 1e-3f) {
             eq[0].ls(110, 1.4f, l, k); eq[1].pk(1000, 1.4f / (fabsf(m) * .041667f + 1.f), m, k); eq[2].hs(6000, 1.4f, h, k);
-            for (Sweep& s : eq) { if (!eqOn) s.flat(); s.run(x, n); }
+            for (Sweep& s : eq) { if (!eqOn) s.flat(); fc.add(s, x, n); }
             eqOn = 1;
         } else if (eqOn) { eqOn = 0; memset(eq, 0, sizeof eq); }
     }
@@ -394,8 +417,9 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
     if (tapOn && !tap) { if (!pt) tl.off(); if (!pf) fl.off(); }
     tapOn = tap;
     const bool ton = tl.to(pt || tap ? V[V_eq_tilt] : 0, k), fon = fl.to(V, pf || tap, k);
-    if (ton && (pt || !tap)) tl.run(x, n);
-    if (fon && (pf || !tap)) fl.run(x, n);
+    if (ton && (pt || !tap)) tl.add(fc, x, n);
+    if (fon && (pf || !tap)) fl.add(fc, x, n);
+    fc.run(x, n);
 
     if (G[G_binaural] > 0 || binOn) {
         binOn = 1;
@@ -427,8 +451,9 @@ void Voice::next(World* w, const float* in0, const float* in1, float* const* out
         if (tap == 1) { st(x + j, a); st(x + j + 2, b); }
     }
     if (tap) {
-        if (ton && !pt) tl.run(x, n);
-        if (fon && !pf) fl.run(x, n);
+        if (ton && !pt) tl.add(fc, x, n);
+        if (fon && !pf) fl.add(fc, x, n);
+        fc.run(x, n);
         EACH { out[2][j] = x[j][0]; out[3][j] = x[j][1]; }
     } else for (int c = 2; c < 4; ++c) memset(out[c], 0, n * 4);
     if (mk0 == 0) mk0 = expf(-2.3025851f * k.dt / .12f);
